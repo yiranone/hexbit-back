@@ -1,0 +1,25 @@
+{
+  "environment": "development",
+  "http_addr": "127.0.0.1:18080",
+  "database": {
+    "address": "127.0.0.1:3306",
+    "name": "hexbit_dev",
+    "user": "replace-me",
+    "password": "replace-me",
+    "max_open_conns": 25,
+    "max_idle_conns": 10,
+    "conn_max_lifetime": "5m",
+    "conn_max_idle_time": "30s"
+  },
+  "jwt": {
+    "secret": "replace-with-at-least-32-random-characters",
+    "issuer": "hexbit-api",
+    "access_token_ttl": "2h"
+  },
+  "cors_allowed_origins": [
+    "http://localhost:5173",
+    "http://127.0.0.1:5173"
+  ],
+  "migrate_on_start": false,
+  "enable_demo_top_up": true
+}

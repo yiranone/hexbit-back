@@ -1,0 +1,68 @@
+package main
+
+import (
+	"context"
+	"errors"
+	"log/slog"
+	"net/http"
+	"os"
+	"os/signal"
+	"syscall"
+	"time"
+
+	"hexbit-back/internal/config"
+	"hexbit-back/internal/database"
+	"hexbit-back/internal/httpapi"
+	"hexbit-back/internal/service"
+	"hexbit-back/internal/store"
+)
+
+func main() {
+	logger := slog.New(slog.NewJSONHandler(os.Stdout, nil))
+	cfg, err := config.Load()
+	if err != nil {
+		logger.Error("invalid configuration", "error", err)
+		os.Exit(1)
+	}
+	ctx := context.Background()
+	db, err := database.Open(ctx, cfg)
+	if err != nil {
+		logger.Error("database connection failed", "error", err)
+		os.Exit(1)
+	}
+	defer db.Close()
+	if cfg.MigrateOnStart {
+		if err := database.Migrate(ctx, db); err != nil {
+			logger.Error("database migration failed", "error", err)
+			os.Exit(1)
+		}
+		logger.Info("database migrations completed")
+	}
+
+	repository := store.New(db)
+	appService := service.New(repository, cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTokenTTL)
+	handler := httpapi.New(appService, repository, logger, cfg.CORSAllowedOrigins, cfg.EnableDemoTopUp)
+	server := &http.Server{
+		Addr: cfg.HTTPAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second,
+		ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second,
+	}
+
+	shutdownSignal, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
+	go func() {
+		logger.Info("api listening", "address", cfg.HTTPAddr, "environment", cfg.Environment)
+		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
+			logger.Error("http server failed", "error", err)
+			os.Exit(1)
+		}
+	}()
+	<-shutdownSignal.Done()
+
+	shutdownCtx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	if err := server.Shutdown(shutdownCtx); err != nil {
+		logger.Error("graceful shutdown failed", "error", err)
+		os.Exit(1)
+	}
+	logger.Info("api stopped")
+}

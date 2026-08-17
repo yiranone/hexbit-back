@@ -1,0 +1,456 @@
+openapi: 3.1.0
+info:
+  title: Hexbit API
+  version: 0.1.0
+  description: API contract for the Hexbit compute console.
+servers:
+  - url: http://localhost:8080/api/v1
+security:
+  - bearerAuth: []
+paths:
+  /auth/register:
+    post:
+      security: []
+      summary: Register an account
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/RegisterRequest'
+      responses:
+        '201':
+          $ref: '#/components/responses/AuthResponse'
+        '409':
+          $ref: '#/components/responses/Error'
+  /auth/login:
+    post:
+      security: []
+      summary: Sign in
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/LoginRequest'
+      responses:
+        '200':
+          $ref: '#/components/responses/AuthResponse'
+        '401':
+          $ref: '#/components/responses/Error'
+  /me:
+    get:
+      summary: Get the current account
+      responses:
+        '200':
+          description: Current account
+  /dashboard:
+    get:
+      summary: Get console summary metrics
+      responses:
+        '200':
+          description: Dashboard summary
+  /console/state:
+    get:
+      summary: Read the current user's versioned console state from MySQL
+      responses:
+        '200':
+          description: Current console state
+        '404':
+          $ref: '#/components/responses/Error'
+    put:
+      summary: Persist the complete console state with optimistic locking
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/SaveConsoleStateRequest'
+      responses:
+        '200':
+          description: Persisted console state and new revision
+        '409':
+          $ref: '#/components/responses/Error'
+  /regions:
+    get:
+      security: []
+      summary: List active regions
+      responses:
+        '200':
+          description: Region list
+  /offerings:
+    get:
+      security: []
+      summary: List CPU and GPU offerings
+      parameters:
+        - in: query
+          name: category
+          schema:
+            type: string
+            enum: [cpu, gpu, bare_metal]
+        - in: query
+          name: region
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Offering list
+  /models:
+    get:
+      security: []
+      summary: List model API products
+      parameters:
+        - in: query
+          name: type
+          schema:
+            type: string
+        - in: query
+          name: q
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Model list
+  /wallet:
+    get:
+      summary: Get wallet balance
+      responses:
+        '200':
+          description: Wallet
+  /wallet/topups:
+    post:
+      summary: Credit a development wallet
+      description: Disabled unless ENABLE_DEMO_TOPUP=true. Do not enable in production.
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [amount]
+              properties:
+                amount:
+                  type: number
+                  exclusiveMinimum: 0
+      responses:
+        '201':
+          description: Updated wallet
+        '403':
+          $ref: '#/components/responses/Error'
+  /wallet/transactions:
+    get:
+      summary: List wallet ledger entries
+      parameters:
+        - in: query
+          name: limit
+          schema:
+            type: integer
+            minimum: 1
+            maximum: 200
+            default: 50
+      responses:
+        '200':
+          description: Ledger entries
+  /instances:
+    get:
+      summary: List compute instances
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+            enum: [provisioning, running, stopped, error]
+        - in: query
+          name: q
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Instance list
+    post:
+      summary: Purchase one or more instances
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInstancesRequest'
+      responses:
+        '201':
+          description: Created instances
+        '422':
+          $ref: '#/components/responses/Error'
+
+  /resource-groups:
+    get:
+      summary: List current user's resource groups
+      security:
+        - bearerAuth: []
+      responses:
+        '200':
+          description: Resource groups
+  /orders:
+    get:
+      summary: List current user's orders
+      parameters:
+        - in: query
+          name: status
+          schema:
+            type: string
+        - in: query
+          name: q
+          schema:
+            type: string
+      responses:
+        '200':
+          description: Order list
+    post:
+      summary: Create a pending payment order
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateInstancesRequest'
+      responses:
+        '201':
+          description: Pending payment order
+  /orders/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceID'
+    get:
+      summary: Get order details
+      responses:
+        '200':
+          description: Order details
+  /orders/{id}/pay:
+    parameters:
+      - $ref: '#/components/parameters/ResourceID'
+    post:
+      summary: Pay an order from wallet balance and provision resources
+      parameters:
+        - $ref: '#/components/parameters/IdempotencyKey'
+      responses:
+        '200':
+          description: Paid order and created instances
+        '422':
+          $ref: '#/components/responses/Error'
+  /instances/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceID'
+    patch:
+      summary: Update instance metadata
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              properties:
+                name:
+                  type: string
+                auto_renew:
+                  type: boolean
+      responses:
+        '204':
+          description: Updated
+    delete:
+      summary: Soft-delete an instance
+      responses:
+        '204':
+          description: Deleted
+  /instances/{id}/actions/{action}:
+    post:
+      summary: Start or stop an instance
+      parameters:
+        - $ref: '#/components/parameters/ResourceID'
+        - in: path
+          name: action
+          required: true
+          schema:
+            type: string
+            enum: [start, stop]
+      responses:
+        '204':
+          description: State changed
+        '409':
+          $ref: '#/components/responses/Error'
+  /api-keys:
+    get:
+      summary: List API keys without secrets
+      responses:
+        '200':
+          description: API key list
+    post:
+      summary: Create an API key
+      description: The secret is returned once in this response.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/CreateAPIKeyRequest'
+      responses:
+        '201':
+          description: API key and one-time secret
+  /api-keys/{id}:
+    parameters:
+      - $ref: '#/components/parameters/ResourceID'
+    patch:
+      summary: Update API key policy
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [name, permission_scope, status]
+              properties:
+                name:
+                  type: string
+                permission_scope:
+                  type: string
+                monthly_limit:
+                  type: number
+                status:
+                  type: string
+                  enum: [active, paused]
+      responses:
+        '204':
+          description: Updated
+    delete:
+      summary: Revoke an API key
+      responses:
+        '204':
+          description: Revoked
+components:
+  securitySchemes:
+    bearerAuth:
+      type: http
+      scheme: bearer
+      bearerFormat: JWT
+  parameters:
+    IdempotencyKey:
+      in: header
+      name: Idempotency-Key
+      required: true
+      schema:
+        type: string
+        maxLength: 100
+    ResourceID:
+      in: path
+      name: id
+      required: true
+      schema:
+        type: string
+  schemas:
+    SaveConsoleStateRequest:
+      type: object
+      required: [revision, state]
+      additionalProperties: false
+      properties:
+        revision:
+          type: integer
+          minimum: 0
+        operation:
+          type: string
+          maxLength: 200
+        state:
+          type: object
+          required: [version]
+          additionalProperties: true
+    RegisterRequest:
+      type: object
+      required: [email, password, display_name]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+          minLength: 8
+          maxLength: 72
+        display_name:
+          type: string
+          maxLength: 100
+    LoginRequest:
+      type: object
+      required: [email, password]
+      additionalProperties: false
+      properties:
+        email:
+          type: string
+          format: email
+        password:
+          type: string
+    CreateInstancesRequest:
+      type: object
+      required: [offering_id, name, billing_mode, duration, quantity]
+      additionalProperties: false
+      properties:
+        offering_id:
+          type: string
+        name:
+          type: string
+          maxLength: 100
+        billing_mode:
+          type: string
+          enum: [hourly, monthly]
+        duration:
+          type: integer
+          minimum: 1
+        quantity:
+          type: integer
+          minimum: 1
+          maximum: 10
+        image:
+          type: string
+        vpc:
+          type: string
+        private_ip:
+          type: [string, 'null']
+        auto_renew:
+          type: boolean
+        resource_group:
+          type: string
+    CreateAPIKeyRequest:
+      type: object
+      required: [name]
+      additionalProperties: false
+      properties:
+        name:
+          type: string
+        permission_scope:
+          type: string
+          default: models:*
+        monthly_limit:
+          type: [number, 'null']
+        expires_at:
+          type: [string, 'null']
+          format: date-time
+    Error:
+      type: object
+      properties:
+        error:
+          type: object
+          properties:
+            code:
+              type: string
+            message:
+              type: string
+  responses:
+    AuthResponse:
+      description: Access token and account
+    Error:
+      description: Error response
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'

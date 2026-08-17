@@ -1,0 +1,7 @@
+.env
+/config/config.local.json
+bin/
+/api
+coverage.out
+*.log
+*.tar.gz

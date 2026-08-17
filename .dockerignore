@@ -1,0 +1,8 @@
+.git
+.github
+.idea
+bin
+coverage.out
+*.log
+*.tar.gz
+config/config.local.json
