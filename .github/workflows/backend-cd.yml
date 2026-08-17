@@ -100,7 +100,7 @@ jobs:
     permissions:
       contents: read
     env:
-      SSH_HOST: ${{ vars.DEPLOY_HOST }}
+      SSH_HOST: ${{ vars.DEPLOY_HOST2 }}
       SSH_USER: ${{ vars.DEPLOY_USER }}
       SSH_PORT: ${{ vars.DEPLOY_SSH_PORT || '22' }}
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/hexbit-back' }}
