@@ -13,6 +13,7 @@ import (
 	"hexbit-back/internal/config"
 	"hexbit-back/internal/database"
 	"hexbit-back/internal/httpapi"
+	"hexbit-back/internal/provider/alibaba"
 	"hexbit-back/internal/service"
 	"hexbit-back/internal/store"
 )
@@ -41,6 +42,20 @@ func main() {
 
 	repository := store.New(db)
 	appService := service.New(repository, cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTokenTTL)
+	if cfg.Alibaba.Enabled {
+		providerClient, providerErr := alibaba.New(cfg.Alibaba)
+		if providerErr != nil {
+			logger.Error("aliyun provider initialization failed", "error", providerErr)
+			os.Exit(1)
+		}
+		appService.SetECSProvider(providerClient)
+		appService.SetECSProviderOptions(service.ECSProviderOptions{
+			RegionID: cfg.Alibaba.RegionID, DefaultInstanceType: cfg.Alibaba.DefaultInstanceType,
+			DefaultImageID: cfg.Alibaba.DefaultImageID, DefaultVSwitchID: cfg.Alibaba.DefaultVSwitchID,
+			DefaultSecurityGroupID: cfg.Alibaba.DefaultSecurityGroupID, InstanceTypeMap: cfg.Alibaba.InstanceTypeMap,
+		})
+		logger.Info("aliyun ecs provider enabled", "region", cfg.Alibaba.RegionID, "account_id", cfg.Alibaba.AccountID)
+	}
 	handler := httpapi.New(appService, repository, logger, cfg.CORSAllowedOrigins, cfg.EnableDemoTopUp)
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second,

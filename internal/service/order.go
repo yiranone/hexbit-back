@@ -65,11 +65,16 @@ func (s *Service) PayOrder(ctx context.Context, userID uint64, publicID, idempot
 		}
 		ids[i] = randomID("ins")
 	}
-	instances, err := s.store.PurchaseInstances(ctx, store.Purchase{
+	purchase := store.Purchase{
 		UserID: userID, OrderID: payment.OrderID, OfferingCode: payment.OfferingCode, Names: names, PublicIDs: ids,
 		BillingMode: payment.BillingMode, Duration: payment.Duration, Image: payment.Image, VPC: payment.VPC,
 		PrivateIP: payment.PrivateIP, AutoRenew: payment.AutoRenew, ResourceGroup: payment.ResourceGroup,
 		TransactionID: randomID("txn"), IdempotencyKey: idempotencyKey,
+	}
+	instances, err := s.purchaseWithProvider(ctx, purchase, CreateInstancesInput{
+		OfferingID: payment.OfferingCode, Name: payment.ResourceName, BillingMode: payment.BillingMode,
+		Duration: payment.Duration, Quantity: payment.Quantity, Image: payment.Image, VPC: payment.VPC,
+		PrivateIP: payment.PrivateIP, AutoRenew: payment.AutoRenew, ResourceGroup: payment.ResourceGroup,
 	})
 	if err != nil {
 		return PaidOrder{}, err

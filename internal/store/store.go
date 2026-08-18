@@ -259,6 +259,12 @@ type Purchase struct {
 	IdempotencyKey string
 }
 
+type InstanceProvider struct {
+	Name       string
+	ResourceID string
+	Region     string
+}
+
 type OrderDraft struct {
 	UserID         uint64
 	PublicID       string
@@ -580,6 +586,41 @@ func (s *Store) InstancesByPublicIDs(ctx context.Context, userID uint64, ids []s
 		args = append(args, id)
 	}
 	return s.queryInstances(ctx, "i.user_id=? AND i.public_id IN ("+placeholders+")", args)
+}
+
+func (s *Store) SetInstanceProviders(ctx context.Context, userID uint64, ids []string, providers []InstanceProvider) error {
+	if len(ids) != len(providers) || len(ids) == 0 {
+		return domain.ErrInvalidInput
+	}
+	tx, err := s.db.BeginTx(ctx, nil)
+	if err != nil {
+		return err
+	}
+	defer tx.Rollback()
+	for index, publicID := range ids {
+		result, updateErr := tx.ExecContext(ctx, `UPDATE instances SET provider_name=?,provider_resource_id=?,provider_region=?,provider_status='creating',last_synced_at=NOW(6)
+			WHERE user_id=? AND public_id=? AND deleted_at IS NULL`, providers[index].Name, providers[index].ResourceID, providers[index].Region, userID, publicID)
+		if updateErr != nil {
+			return updateErr
+		}
+		if affected, affectedErr := result.RowsAffected(); affectedErr != nil {
+			return affectedErr
+		} else if affected != 1 {
+			return domain.ErrNotFound
+		}
+	}
+	return tx.Commit()
+}
+
+func (s *Store) InstanceProvider(ctx context.Context, userID uint64, publicID string) (InstanceProvider, error) {
+	var item InstanceProvider
+	err := s.db.QueryRowContext(ctx, `SELECT provider_name,COALESCE(provider_resource_id,''),COALESCE(provider_region,'')
+		FROM instances WHERE user_id=? AND public_id=? AND deleted_at IS NULL`, userID, publicID).
+		Scan(&item.Name, &item.ResourceID, &item.Region)
+	if errors.Is(err, sql.ErrNoRows) {
+		return InstanceProvider{}, domain.ErrNotFound
+	}
+	return item, err
 }
 
 func (s *Store) queryInstances(ctx context.Context, where string, args []any) ([]domain.Instance, error) {

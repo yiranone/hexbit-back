@@ -67,6 +67,23 @@ The API reads `config/config.local.json` by default. This file is ignored by Git
 
 Set `CONFIG_FILE` to use a different JSON file. Every JSON setting can also be overridden through its existing environment variable, such as `DB_USER`, `DB_PASSWORD`, `JWT_SECRET`, or `HTTP_ADDR`; this is intended for containers and secret managers.
 
+### Alibaba Cloud provider and unified billing
+
+The default `billing_mode` is `platform`: customers pay the Hexbit wallet and
+the platform Alibaba account pays Alibaba Cloud. Set `aliyun.enabled` to
+`true` only after the platform account is ready. Use a RAM role (`role_arn`)
+or the SDK ambient credential chain; access keys are supported only as a local
+development fallback and must be injected through the private config file or
+environment variables.
+
+The provider maps catalog offering codes to Alibaba ECS instance types through
+`aliyun.instance_type_map`. `default_image_id`, `default_vswitch_id`, and
+`default_security_group_id` are provider-side IDs, not customer-facing names.
+The migration `007_provider_control_plane.sql` adds provider resource IDs,
+wallet reservations, and retryable resource operation records for later
+reconciliation workers. With the provider disabled, the existing local
+catalog remains available for safe development and automated tests.
+
 Migration `003_development_admin.sql` creates the development-only login `admin` / `admin`. Remove or replace this weak credential before any production deployment.
 
 Register a user:

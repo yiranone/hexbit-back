@@ -14,6 +14,8 @@ type fileConfig struct {
 	CORSAllowedOrigins []string     `json:"cors_allowed_origins"`
 	MigrateOnStart     bool         `json:"migrate_on_start"`
 	EnableDemoTopUp    bool         `json:"enable_demo_top_up"`
+	BillingMode        string       `json:"billing_mode"`
+	Alibaba            fileAlibaba  `json:"aliyun"`
 }
 
 type fileDatabase struct {
@@ -31,6 +33,26 @@ type fileJWT struct {
 	Secret         string `json:"secret"`
 	Issuer         string `json:"issuer"`
 	AccessTokenTTL string `json:"access_token_ttl"`
+}
+
+type fileAlibaba struct {
+	Enabled                bool              `json:"enabled"`
+	AccountID              string            `json:"account_id"`
+	RegionID               string            `json:"region_id"`
+	RoleARN                string            `json:"role_arn"`
+	RoleSessionName        string            `json:"role_session_name"`
+	AccessKeyID            string            `json:"access_key_id"`
+	AccessKeySecret        string            `json:"access_key_secret"`
+	SecurityToken          string            `json:"security_token"`
+	Endpoint               string            `json:"endpoint"`
+	RequestTimeout         string            `json:"request_timeout"`
+	MaxRetries             int               `json:"max_retries"`
+	MarkupRate             float64           `json:"markup_rate"`
+	DefaultInstanceType    string            `json:"default_instance_type"`
+	DefaultImageID         string            `json:"default_image_id"`
+	DefaultVSwitchID       string            `json:"default_vswitch_id"`
+	DefaultSecurityGroupID string            `json:"default_security_group_id"`
+	InstanceTypeMap        map[string]string `json:"instance_type_map"`
 }
 
 func readFile(path string) (fileConfig, error) {

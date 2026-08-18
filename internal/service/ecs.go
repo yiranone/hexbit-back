@@ -6,6 +6,7 @@ import (
 	"strings"
 
 	"hexbit-back/internal/domain"
+	"hexbit-back/internal/provider"
 	"hexbit-back/internal/store"
 )
 
@@ -55,12 +56,59 @@ func (s *Service) CreateInstances(ctx context.Context, userID uint64, input Crea
 		}
 		ids[i] = randomID("ins")
 	}
-	return s.store.PurchaseInstances(ctx, store.Purchase{
+	purchase := store.Purchase{
 		UserID: userID, OrderPublicID: randomID("ord"), OfferingCode: input.OfferingID, Names: names, PublicIDs: ids,
 		BillingMode: input.BillingMode, Duration: input.Duration, Image: input.Image, VPC: input.VPC,
 		PrivateIP: input.PrivateIP, AutoRenew: input.AutoRenew, TransactionID: randomID("txn"),
 		ResourceGroup: input.ResourceGroup, IdempotencyKey: idempotencyKey,
-	})
+	}
+	return s.purchaseWithProvider(ctx, purchase, input)
+}
+
+func (s *Service) purchaseWithProvider(ctx context.Context, purchase store.Purchase, input CreateInstancesInput) ([]domain.Instance, error) {
+	created := make([]provider.CreateInstanceResult, 0, len(purchase.PublicIDs))
+	if s.ecs != nil {
+		instanceType := s.ecsOptions.InstanceTypeMap[input.OfferingID]
+		if instanceType == "" {
+			instanceType = s.ecsOptions.DefaultInstanceType
+		}
+		imageID := s.ecsOptions.DefaultImageID
+		if instanceType == "" || imageID == "" {
+			return nil, fmt.Errorf("aliyun provider requires instance type and image id mapping for offering %q", input.OfferingID)
+		}
+		for index, name := range purchase.Names {
+			result, err := s.ecs.CreateInstance(ctx, provider.CreateInstanceRequest{
+				RegionID: s.ecsOptions.RegionID, InstanceType: instanceType, ImageID: imageID,
+				VSwitchID: s.ecsOptions.DefaultVSwitchID, SecurityGroupID: s.ecsOptions.DefaultSecurityGroupID,
+				Name: name, BillingMode: input.BillingMode, Duration: input.Duration, AutoRenew: input.AutoRenew,
+				ClientToken: purchase.IdempotencyKey + fmt.Sprintf("-%d", index),
+			})
+			if err != nil {
+				for _, previous := range created {
+					_, _ = s.ecs.DeleteInstance(ctx, previous.ProviderID)
+				}
+				return nil, err
+			}
+			created = append(created, result)
+		}
+	}
+	instances, err := s.store.PurchaseInstances(ctx, purchase)
+	if err != nil {
+		for _, createdInstance := range created {
+			_, _ = s.ecs.DeleteInstance(ctx, createdInstance.ProviderID)
+		}
+		return nil, err
+	}
+	if len(created) > 0 {
+		providers := make([]store.InstanceProvider, len(created))
+		for index, result := range created {
+			providers[index] = store.InstanceProvider{Name: "aliyun", ResourceID: result.ProviderID, Region: s.ecsOptions.RegionID}
+		}
+		if err := s.store.SetInstanceProviders(ctx, purchase.UserID, purchase.PublicIDs, providers); err != nil {
+			return nil, err
+		}
+	}
+	return instances, nil
 }
 
 func (s *Service) Instances(ctx context.Context, userID uint64, status, query string) ([]domain.Instance, error) {
@@ -84,9 +132,40 @@ func (s *Service) UpdateInstance(ctx context.Context, userID uint64, publicID st
 }
 
 func (s *Service) InstanceAction(ctx context.Context, userID uint64, publicID, action string) error {
+	if s.ecs != nil {
+		resource, err := s.store.InstanceProvider(ctx, userID, publicID)
+		if err != nil {
+			return err
+		}
+		if resource.Name == "aliyun" && resource.ResourceID != "" {
+			var providerErr error
+			switch action {
+			case "start":
+				_, providerErr = s.ecs.StartInstance(ctx, resource.ResourceID)
+			case "stop":
+				_, providerErr = s.ecs.StopInstance(ctx, resource.ResourceID)
+			default:
+				return domain.ErrInvalidInput
+			}
+			if providerErr != nil {
+				return providerErr
+			}
+		}
+	}
 	return s.store.InstanceAction(ctx, userID, publicID, action)
 }
 
 func (s *Service) DeleteInstance(ctx context.Context, userID uint64, publicID string) error {
+	if s.ecs != nil {
+		resource, err := s.store.InstanceProvider(ctx, userID, publicID)
+		if err != nil {
+			return err
+		}
+		if resource.Name == "aliyun" && resource.ResourceID != "" {
+			if _, err := s.ecs.DeleteInstance(ctx, resource.ResourceID); err != nil {
+				return err
+			}
+		}
+	}
 	return s.store.DeleteInstance(ctx, userID, publicID)
 }

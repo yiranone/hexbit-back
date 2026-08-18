@@ -21,5 +21,31 @@
     "http://127.0.0.1:5173"
   ],
   "migrate_on_start": false,
-  "enable_demo_top_up": true
+  "enable_demo_top_up": true,
+  "billing_mode": "platform",
+  "aliyun": {
+    "enabled": false,
+    "account_id": "",
+    "region_id": "cn-hangzhou",
+    "role_arn": "",
+    "role_session_name": "hexbit-platform",
+    "access_key_id": "",
+    "access_key_secret": "",
+    "security_token": "",
+    "endpoint": "",
+    "request_timeout": "10s",
+    "max_retries": 3,
+    "markup_rate": 0,
+    "default_instance_type": "",
+    "default_image_id": "",
+    "default_vswitch_id": "",
+    "default_security_group_id": "",
+    "instance_type_map": {
+      "c-32": "ecs.g7.8xlarge",
+      "p-24": "ecs.g7.6xlarge",
+      "m-8": "ecs.r7.2xlarge",
+      "c-64": "ecs.g7.16xlarge",
+      "e-4": "ecs.g7.large"
+    }
+  }
 }
