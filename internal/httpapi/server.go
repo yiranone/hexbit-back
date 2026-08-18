@@ -14,6 +14,7 @@ import (
 	"time"
 
 	"hexbit-back/internal/domain"
+	"hexbit-back/internal/provider"
 	"hexbit-back/internal/service"
 	"hexbit-back/internal/store"
 )
@@ -62,6 +63,28 @@ func New(service *service.Service, store *store.Store, logger *slog.Logger, allo
 	protected.HandleFunc("POST /api/v1/api-keys", server.createAPIKey)
 	protected.HandleFunc("PATCH /api/v1/api-keys/{id}", server.updateAPIKey)
 	protected.HandleFunc("DELETE /api/v1/api-keys/{id}", server.revokeAPIKey)
+	protected.HandleFunc("GET /api/v1/cloud/vpcs", server.cloudVPCs)
+	protected.HandleFunc("POST /api/v1/cloud/vpcs", server.cloudCreateVPC)
+	protected.HandleFunc("DELETE /api/v1/cloud/vpcs/{id}", server.cloudDeleteVPC)
+	protected.HandleFunc("GET /api/v1/cloud/vpcs/{id}/subnets", server.cloudSubnets)
+	protected.HandleFunc("POST /api/v1/cloud/subnets", server.cloudCreateSubnet)
+	protected.HandleFunc("DELETE /api/v1/cloud/subnets/{id}", server.cloudDeleteSubnet)
+	protected.HandleFunc("POST /api/v1/cloud/eips", server.cloudAllocateEIP)
+	protected.HandleFunc("GET /api/v1/cloud/eips", server.cloudEIPs)
+	protected.HandleFunc("POST /api/v1/cloud/eips/{id}/release", server.cloudReleaseEIP)
+	protected.HandleFunc("POST /api/v1/cloud/eips/{id}/associate", server.cloudAssociateEIP)
+	protected.HandleFunc("POST /api/v1/cloud/eips/{id}/unassociate", server.cloudUnassociateEIP)
+	protected.HandleFunc("GET /api/v1/cloud/disks", server.cloudDisks)
+	protected.HandleFunc("POST /api/v1/cloud/disks", server.cloudCreateDisk)
+	protected.HandleFunc("DELETE /api/v1/cloud/disks/{id}", server.cloudDeleteDisk)
+	protected.HandleFunc("POST /api/v1/cloud/disks/{id}/attach", server.cloudAttachDisk)
+	protected.HandleFunc("POST /api/v1/cloud/disks/{id}/detach", server.cloudDetachDisk)
+	protected.HandleFunc("GET /api/v1/cloud/security-groups", server.cloudSecurityGroups)
+	protected.HandleFunc("POST /api/v1/cloud/security-groups", server.cloudCreateSecurityGroup)
+	protected.HandleFunc("DELETE /api/v1/cloud/security-groups/{id}", server.cloudDeleteSecurityGroup)
+	protected.HandleFunc("POST /api/v1/cloud/security-groups/{id}/rules", server.cloudAuthorizeSecurityGroup)
+	protected.HandleFunc("POST /api/v1/cloud/security-groups/{id}/rules/revoke", server.cloudRevokeSecurityGroup)
+	protected.HandleFunc("GET /api/v1/cloud/resources", server.cloudResources)
 	mux.Handle("/api/v1/", server.authenticate(protected))
 
 	return server.recoverPanic(server.requestID(server.logRequest(server.cors(mux))))
@@ -235,6 +258,162 @@ func (s *Server) apiKeys(w http.ResponseWriter, r *http.Request) {
 	respond(w, result, err, http.StatusOK)
 }
 
+func (s *Server) cloudVPCs(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudVPCs(r.Context())
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudCreateVPC(w http.ResponseWriter, r *http.Request) {
+	var input provider.CreateVPCRequest
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudCreateVPC(r.Context(), userID(r.Context()), input)
+	respond(w, result, err, http.StatusCreated)
+}
+
+func (s *Server) cloudDeleteVPC(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudDeleteVPC(r.Context(), userID(r.Context()), r.PathValue("id"))
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudSubnets(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudSubnets(r.Context(), r.PathValue("id"))
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudCreateSubnet(w http.ResponseWriter, r *http.Request) {
+	var input provider.CreateSubnetRequest
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudCreateSubnet(r.Context(), userID(r.Context()), input)
+	respond(w, result, err, http.StatusCreated)
+}
+
+func (s *Server) cloudDeleteSubnet(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudDeleteSubnet(r.Context(), userID(r.Context()), r.PathValue("id"))
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudAllocateEIP(w http.ResponseWriter, r *http.Request) {
+	var input provider.AllocateEIPRequest
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudAllocateEIP(r.Context(), userID(r.Context()), input)
+	respond(w, result, err, http.StatusCreated)
+}
+
+func (s *Server) cloudEIPs(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudEIPs(r.Context())
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudReleaseEIP(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudReleaseEIP(r.Context(), userID(r.Context()), r.PathValue("id"))
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudAssociateEIP(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		InstanceID string `json:"instance_id"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudAssociateEIP(r.Context(), userID(r.Context()), r.PathValue("id"), input.InstanceID)
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudUnassociateEIP(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudUnassociateEIP(r.Context(), userID(r.Context()), r.PathValue("id"))
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudDisks(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudDisks(r.Context(), r.URL.Query().Get("instance_id"))
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudCreateDisk(w http.ResponseWriter, r *http.Request) {
+	var input provider.CreateDiskRequest
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudCreateDisk(r.Context(), userID(r.Context()), input)
+	respond(w, result, err, http.StatusCreated)
+}
+
+func (s *Server) cloudDeleteDisk(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudDeleteDisk(r.Context(), userID(r.Context()), r.PathValue("id"))
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudAttachDisk(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		InstanceID string `json:"instance_id"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudAttachDisk(r.Context(), userID(r.Context()), r.PathValue("id"), input.InstanceID)
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudDetachDisk(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		InstanceID string `json:"instance_id"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudDetachDisk(r.Context(), userID(r.Context()), r.PathValue("id"), input.InstanceID)
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudSecurityGroups(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudSecurityGroups(r.Context(), r.URL.Query().Get("vpc_id"))
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudCreateSecurityGroup(w http.ResponseWriter, r *http.Request) {
+	var input provider.CreateSecurityGroupRequest
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudCreateSecurityGroup(r.Context(), userID(r.Context()), input)
+	respond(w, result, err, http.StatusCreated)
+}
+
+func (s *Server) cloudDeleteSecurityGroup(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudDeleteSecurityGroup(r.Context(), userID(r.Context()), r.PathValue("id"))
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudAuthorizeSecurityGroup(w http.ResponseWriter, r *http.Request) {
+	var input provider.SecurityRuleRequest
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudAuthorizeSecurityGroup(r.Context(), userID(r.Context()), r.PathValue("id"), input)
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudRevokeSecurityGroup(w http.ResponseWriter, r *http.Request) {
+	var input provider.SecurityRuleRequest
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	result, err := s.service.CloudRevokeSecurityGroup(r.Context(), userID(r.Context()), r.PathValue("id"), input)
+	respond(w, result, err, http.StatusOK)
+}
+
+func (s *Server) cloudResources(w http.ResponseWriter, r *http.Request) {
+	result, err := s.service.CloudResources(r.Context(), userID(r.Context()), r.URL.Query().Get("type"))
+	respond(w, result, err, http.StatusOK)
+}
+
 func (s *Server) createAPIKey(w http.ResponseWriter, r *http.Request) {
 	var input service.CreateAPIKeyInput
 	if !decodeJSON(w, r, &input) {
@@ -308,6 +487,8 @@ func respondError(w http.ResponseWriter, err error) {
 		writeError(w, http.StatusUnprocessableEntity, "insufficient_funds", err.Error())
 	case errors.Is(err, domain.ErrOutOfStock):
 		writeError(w, http.StatusUnprocessableEntity, "out_of_stock", err.Error())
+	case errors.Is(err, domain.ErrProviderUnavailable):
+		writeError(w, http.StatusServiceUnavailable, "provider_unavailable", err.Error())
 	default:
 		writeError(w, http.StatusInternalServerError, "internal_error", "an internal error occurred")
 	}

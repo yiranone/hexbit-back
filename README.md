@@ -84,6 +84,14 @@ wallet reservations, and retryable resource operation records for later
 reconciliation workers. With the provider disabled, the existing local
 catalog remains available for safe development and automated tests.
 
+Cloud resource routes are protected by the same bearer token as the console:
+`/api/v1/cloud/vpcs`, `/api/v1/cloud/subnets`, `/api/v1/cloud/eips`,
+`/api/v1/cloud/disks`, `/api/v1/cloud/security-groups`, and
+`/api/v1/cloud/resources`. Mutating routes persist the platform-to-provider
+ID mapping before returning the public ID to the browser. The browser should
+use that public ID for subsequent delete, attach, detach, associate, and rule
+operations.
+
 Migration `003_development_admin.sql` creates the development-only login `admin` / `admin`. Remove or replace this weak credential before any production deployment.
 
 Register a user:

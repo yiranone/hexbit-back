@@ -265,6 +265,67 @@ type InstanceProvider struct {
 	Region     string
 }
 
+type ProviderResource struct {
+	PublicID           string
+	ResourceType       string
+	ProviderName       string
+	ProviderResourceID string
+	RegionID           string
+	Status             string
+}
+
+func (s *Store) RecordProviderResource(ctx context.Context, userID uint64, resource ProviderResource) error {
+	_, err := s.db.ExecContext(ctx, `INSERT INTO provider_resources
+		(public_id,user_id,resource_type,provider_name,provider_resource_id,region_id,status)
+		VALUES(?,?,?,?,?,?,?)`, resource.PublicID, userID, resource.ResourceType, resource.ProviderName,
+		resource.ProviderResourceID, nullIfEmpty(resource.RegionID), resource.Status)
+	if isDuplicate(err) {
+		return domain.ErrConflict
+	}
+	return err
+}
+
+func (s *Store) ProviderResource(ctx context.Context, userID uint64, resourceType, publicID string) (ProviderResource, error) {
+	var resource ProviderResource
+	err := s.db.QueryRowContext(ctx, `SELECT public_id,resource_type,provider_name,provider_resource_id,
+		COALESCE(region_id,''),status FROM provider_resources WHERE user_id=? AND resource_type=? AND public_id=?`, userID, resourceType, publicID).
+		Scan(&resource.PublicID, &resource.ResourceType, &resource.ProviderName, &resource.ProviderResourceID, &resource.RegionID, &resource.Status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ProviderResource{}, domain.ErrNotFound
+	}
+	return resource, err
+}
+
+func (s *Store) DeleteProviderResource(ctx context.Context, userID uint64, resourceType, publicID string) error {
+	result, err := s.db.ExecContext(ctx, "DELETE FROM provider_resources WHERE user_id=? AND resource_type=? AND public_id=?", userID, resourceType, publicID)
+	return affectedOrNotFound(result, err)
+}
+
+func (s *Store) ProviderResources(ctx context.Context, userID uint64, resourceType string) ([]ProviderResource, error) {
+	query := `SELECT public_id,resource_type,provider_name,provider_resource_id,COALESCE(region_id,''),status
+		FROM provider_resources WHERE user_id=?`
+	args := []any{userID}
+	if resourceType != "" {
+		query += " AND resource_type=?"
+		args = append(args, resourceType)
+	}
+	query += " ORDER BY created_at DESC"
+	rows, err := s.db.QueryContext(ctx, query, args...)
+	if err != nil {
+		return nil, err
+	}
+	defer rows.Close()
+	result := make([]ProviderResource, 0)
+	for rows.Next() {
+		var item ProviderResource
+		if err := rows.Scan(&item.PublicID, &item.ResourceType, &item.ProviderName, &item.ProviderResourceID, &item.RegionID, &item.Status); err != nil {
+			return nil, err
+		}
+		result = append(result, item)
+	}
+	return result, rows.Err()
+}
+
 type OrderDraft struct {
 	UserID         uint64
 	PublicID       string

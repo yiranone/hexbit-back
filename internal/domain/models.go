@@ -7,13 +7,14 @@ import (
 )
 
 var (
-	ErrNotFound          = errors.New("resource not found")
-	ErrConflict          = errors.New("resource already exists")
-	ErrUnauthorized      = errors.New("authentication required")
-	ErrForbidden         = errors.New("operation not permitted")
-	ErrInvalidInput      = errors.New("invalid input")
-	ErrInsufficientFunds = errors.New("insufficient wallet balance")
-	ErrOutOfStock        = errors.New("offering is out of stock")
+	ErrNotFound            = errors.New("resource not found")
+	ErrConflict            = errors.New("resource already exists")
+	ErrUnauthorized        = errors.New("authentication required")
+	ErrForbidden           = errors.New("operation not permitted")
+	ErrInvalidInput        = errors.New("invalid input")
+	ErrInsufficientFunds   = errors.New("insufficient wallet balance")
+	ErrOutOfStock          = errors.New("offering is out of stock")
+	ErrProviderUnavailable = errors.New("cloud provider is not configured")
 )
 
 type User struct {

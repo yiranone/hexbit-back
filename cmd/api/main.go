@@ -49,6 +49,24 @@ func main() {
 			os.Exit(1)
 		}
 		appService.SetECSProvider(providerClient)
+		networkClient, networkErr := alibaba.NewNetworkClient(cfg.Alibaba)
+		if networkErr != nil {
+			logger.Error("aliyun network provider initialization failed", "error", networkErr)
+			os.Exit(1)
+		}
+		storageClient, storageErr := alibaba.NewStorageClient(cfg.Alibaba)
+		if storageErr != nil {
+			logger.Error("aliyun storage provider initialization failed", "error", storageErr)
+			os.Exit(1)
+		}
+		appService.SetNetworkProvider(networkClient)
+		appService.SetStorageProvider(storageClient)
+		securityClient, securityErr := alibaba.NewSecurityClient(cfg.Alibaba)
+		if securityErr != nil {
+			logger.Error("aliyun security provider initialization failed", "error", securityErr)
+			os.Exit(1)
+		}
+		appService.SetSecurityProvider(securityClient)
 		appService.SetECSProviderOptions(service.ECSProviderOptions{
 			RegionID: cfg.Alibaba.RegionID, DefaultInstanceType: cfg.Alibaba.DefaultInstanceType,
 			DefaultImageID: cfg.Alibaba.DefaultImageID, DefaultVSwitchID: cfg.Alibaba.DefaultVSwitchID,

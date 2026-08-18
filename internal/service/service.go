@@ -1,8 +1,10 @@
 package service
 
 import (
+	"context"
 	"time"
 
+	"hexbit-back/internal/domain"
 	"hexbit-back/internal/provider"
 	"hexbit-back/internal/store"
 )
@@ -15,6 +17,9 @@ type Service struct {
 	now        func() time.Time
 	ecs        provider.ECS
 	ecsOptions ECSProviderOptions
+	network    provider.Network
+	storage    provider.Storage
+	security   provider.Security
 }
 
 type ECSProviderOptions struct {
@@ -41,3 +46,14 @@ func New(store *store.Store, jwtSecret, jwtIssuer string, tokenTTL time.Duration
 func (s *Service) SetECSProvider(client provider.ECS) { s.ecs = client }
 
 func (s *Service) SetECSProviderOptions(options ECSProviderOptions) { s.ecsOptions = options }
+
+func (s *Service) SetNetworkProvider(client provider.Network)   { s.network = client }
+func (s *Service) SetStorageProvider(client provider.Storage)   { s.storage = client }
+func (s *Service) SetSecurityProvider(client provider.Security) { s.security = client }
+
+func (s *Service) CloudVPCs(ctx context.Context) ([]provider.VPC, error) {
+	if s.network == nil {
+		return nil, domain.ErrProviderUnavailable
+	}
+	return s.network.ListVPCs(ctx)
+}
