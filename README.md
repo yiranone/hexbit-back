@@ -113,11 +113,10 @@ The workflow in `.github/workflows/backend-cd.yml` provides two stages:
 - Pushes to the default branch build a `linux/amd64` Docker image, copy the compressed image archive to the server over SCP, and start it with Docker.
 - The workflow can also be started manually from the default branch for a controlled redeploy.
 
-Automatic SSH deployment is disabled until the repository variable `ENABLE_SSH_DEPLOY` is set to `true`. Configure these variables in the GitHub `production` environment:
+Deployment runs from the default branch after the `production` environment's protection rules are satisfied. Configure these variables in the GitHub `production` environment:
 
 | Variable | Example | Purpose |
 | --- | --- | --- |
-| `ENABLE_SSH_DEPLOY` | `true` | Enables deployment from the default branch |
 | `DEPLOY_HOST` | `api.example.com` | SSH target |
 | `DEPLOY_USER` | `deploy` | SSH user with Docker access |
 | `DEPLOY_SSH_PORT` | `22` | SSH port |
