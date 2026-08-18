@@ -69,13 +69,13 @@ jobs:
       - name: Build Docker image
         shell: bash
         env:
-          IMAGE_TAG: hexbit-back:${{ github.sha }}
+          IMAGE_TAG: hexbit-back:latest
         run: docker buildx build --platform linux/amd64 --tag "$IMAGE_TAG" --load .
 
       - name: Save Docker image
         shell: bash
         env:
-          IMAGE_TAG: hexbit-back:${{ github.sha }}
+          IMAGE_TAG: hexbit-back:latest
         run: docker save "$IMAGE_TAG" | gzip -c > hexbit-back.tar.gz
 
       - name: Upload Docker image artifact
@@ -105,7 +105,7 @@ jobs:
       DEPLOY_PATH: ${{ vars.DEPLOY_PATH || '/opt/hexbit-back' }}
       APP_PORT: ${{ vars.DEPLOY_APP_PORT || '18080' }}
       DEPLOY_CONFIG_FILE: ${{ vars.DEPLOY_CONFIG_FILE }}
-      IMAGE_TAG: hexbit-back:${{ github.sha }}
+      IMAGE_TAG: hexbit-back:latest
     steps:
       - name: Check out repository
         uses: actions/checkout@v6

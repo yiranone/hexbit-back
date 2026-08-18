@@ -5,7 +5,7 @@ image_archive="${1:?usage: remote-deploy.sh IMAGE_ARCHIVE [DEPLOY_PATH] [HOST_PO
 deploy_path="${2:-/opt/hexbit-back}"
 host_port="${3:-18080}"
 config_file="${4:-$deploy_path/config/config.local.json}"
-image="${5:-hexbit-back:deploy}"
+image="${5:-hexbit-back:latest}"
 container_name="hexbit-back"
 previous_name="${container_name}-previous"
 
