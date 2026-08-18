@@ -266,12 +266,13 @@ type InstanceProvider struct {
 }
 
 type ProviderResource struct {
-	PublicID           string
-	ResourceType       string
-	ProviderName       string
-	ProviderResourceID string
-	RegionID           string
-	Status             string
+	PublicID           string `json:"public_id"`
+	ResourceType       string `json:"resource_type"`
+	ProviderName       string `json:"provider_name"`
+	ProviderAccountID  string `json:"provider_account_id,omitempty"`
+	ProviderResourceID string `json:"provider_resource_id"`
+	RegionID           string `json:"region_id"`
+	Status             string `json:"status"`
 }
 
 func (s *Store) RecordProviderResource(ctx context.Context, userID uint64, resource ProviderResource) error {
@@ -287,9 +288,9 @@ func (s *Store) RecordProviderResource(ctx context.Context, userID uint64, resou
 
 func (s *Store) ProviderResource(ctx context.Context, userID uint64, resourceType, publicID string) (ProviderResource, error) {
 	var resource ProviderResource
-	err := s.db.QueryRowContext(ctx, `SELECT public_id,resource_type,provider_name,provider_resource_id,
-		COALESCE(region_id,''),status FROM provider_resources WHERE user_id=? AND resource_type=? AND public_id=?`, userID, resourceType, publicID).
-		Scan(&resource.PublicID, &resource.ResourceType, &resource.ProviderName, &resource.ProviderResourceID, &resource.RegionID, &resource.Status)
+	err := s.db.QueryRowContext(ctx, `SELECT pr.public_id,pr.resource_type,pr.provider_name,COALESCE(a.public_id,''),pr.provider_resource_id,
+		COALESCE(pr.region_id,''),pr.status FROM provider_resources pr LEFT JOIN provider_accounts a ON a.id=pr.provider_account_id WHERE pr.user_id=? AND pr.resource_type=? AND pr.public_id=?`, userID, resourceType, publicID).
+		Scan(&resource.PublicID, &resource.ResourceType, &resource.ProviderName, &resource.ProviderAccountID, &resource.ProviderResourceID, &resource.RegionID, &resource.Status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ProviderResource{}, domain.ErrNotFound
 	}
@@ -300,9 +301,9 @@ func (s *Store) ProviderResource(ctx context.Context, userID uint64, resourceTyp
 // platform public id when reconciling provider list responses.
 func (s *Store) ProviderResourceByProviderID(ctx context.Context, userID uint64, resourceType, providerID string) (ProviderResource, error) {
 	var resource ProviderResource
-	err := s.db.QueryRowContext(ctx, `SELECT public_id,resource_type,provider_name,provider_resource_id,
-		COALESCE(region_id,''),status FROM provider_resources WHERE user_id=? AND resource_type=? AND provider_resource_id=?`, userID, resourceType, providerID).
-		Scan(&resource.PublicID, &resource.ResourceType, &resource.ProviderName, &resource.ProviderResourceID, &resource.RegionID, &resource.Status)
+	err := s.db.QueryRowContext(ctx, `SELECT pr.public_id,pr.resource_type,pr.provider_name,COALESCE(a.public_id,''),pr.provider_resource_id,
+		COALESCE(pr.region_id,''),pr.status FROM provider_resources pr LEFT JOIN provider_accounts a ON a.id=pr.provider_account_id WHERE pr.user_id=? AND pr.resource_type=? AND pr.provider_resource_id=?`, userID, resourceType, providerID).
+		Scan(&resource.PublicID, &resource.ResourceType, &resource.ProviderName, &resource.ProviderAccountID, &resource.ProviderResourceID, &resource.RegionID, &resource.Status)
 	if errors.Is(err, sql.ErrNoRows) {
 		return ProviderResource{}, domain.ErrNotFound
 	}
@@ -315,11 +316,11 @@ func (s *Store) DeleteProviderResource(ctx context.Context, userID uint64, resou
 }
 
 func (s *Store) ProviderResources(ctx context.Context, userID uint64, resourceType string) ([]ProviderResource, error) {
-	query := `SELECT public_id,resource_type,provider_name,provider_resource_id,COALESCE(region_id,''),status
-		FROM provider_resources WHERE user_id=?`
+	query := `SELECT pr.public_id,pr.resource_type,pr.provider_name,COALESCE(a.public_id,''),pr.provider_resource_id,COALESCE(pr.region_id,''),pr.status
+		FROM provider_resources pr LEFT JOIN provider_accounts a ON a.id=pr.provider_account_id WHERE pr.user_id=?`
 	args := []any{userID}
 	if resourceType != "" {
-		query += " AND resource_type=?"
+		query += " AND pr.resource_type=?"
 		args = append(args, resourceType)
 	}
 	query += " ORDER BY created_at DESC"
@@ -331,7 +332,7 @@ func (s *Store) ProviderResources(ctx context.Context, userID uint64, resourceTy
 	result := make([]ProviderResource, 0)
 	for rows.Next() {
 		var item ProviderResource
-		if err := rows.Scan(&item.PublicID, &item.ResourceType, &item.ProviderName, &item.ProviderResourceID, &item.RegionID, &item.Status); err != nil {
+		if err := rows.Scan(&item.PublicID, &item.ResourceType, &item.ProviderName, &item.ProviderAccountID, &item.ProviderResourceID, &item.RegionID, &item.Status); err != nil {
 			return nil, err
 		}
 		result = append(result, item)
