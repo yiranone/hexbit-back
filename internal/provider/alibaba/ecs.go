@@ -107,6 +107,36 @@ func (c *Client) StopInstance(ctx context.Context, providerID string) (provider.
 	return operationResult(requestID, err, "aliyun StopInstance")
 }
 
+func (c *Client) RebootInstance(ctx context.Context, providerID string) (provider.OperationResult, error) {
+	_ = ctx
+	response, err := c.client.RebootInstance((&ecs.RebootInstanceRequest{}).SetInstanceId(providerID).SetForceStop(false))
+	var requestID string
+	if response != nil && response.Body != nil && response.Body.RequestId != nil {
+		requestID = tea.StringValue(response.Body.RequestId)
+	}
+	return operationResult(requestID, err, "aliyun RebootInstance")
+}
+
+func (c *Client) UpdateInstanceName(ctx context.Context, providerID, name string) (provider.OperationResult, error) {
+	_ = ctx
+	response, err := c.client.ModifyInstanceAttribute((&ecs.ModifyInstanceAttributeRequest{}).SetInstanceId(providerID).SetInstanceName(name))
+	var requestID string
+	if response != nil && response.Body != nil && response.Body.RequestId != nil {
+		requestID = tea.StringValue(response.Body.RequestId)
+	}
+	return operationResult(requestID, err, "aliyun ModifyInstanceAttribute")
+}
+
+func (c *Client) ResetInstancePassword(ctx context.Context, providerID, password string) (provider.OperationResult, error) {
+	_ = ctx
+	response, err := c.client.ModifyInstanceAttribute((&ecs.ModifyInstanceAttributeRequest{}).SetInstanceId(providerID).SetPassword(password))
+	var requestID string
+	if response != nil && response.Body != nil && response.Body.RequestId != nil {
+		requestID = tea.StringValue(response.Body.RequestId)
+	}
+	return operationResult(requestID, err, "aliyun ModifyInstanceAttribute password")
+}
+
 func (c *Client) DeleteInstance(ctx context.Context, providerID string) (provider.OperationResult, error) {
 	_ = ctx
 	response, err := c.client.DeleteInstance((&ecs.DeleteInstanceRequest{}).SetInstanceId(providerID).SetForce(false))

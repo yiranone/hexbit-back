@@ -9,6 +9,9 @@ type ECS interface {
 	CreateInstance(ctx context.Context, request CreateInstanceRequest) (CreateInstanceResult, error)
 	StartInstance(ctx context.Context, providerID string) (OperationResult, error)
 	StopInstance(ctx context.Context, providerID string) (OperationResult, error)
+	RebootInstance(ctx context.Context, providerID string) (OperationResult, error)
+	UpdateInstanceName(ctx context.Context, providerID, name string) (OperationResult, error)
+	ResetInstancePassword(ctx context.Context, providerID, password string) (OperationResult, error)
 	DeleteInstance(ctx context.Context, providerID string) (OperationResult, error)
 }
 

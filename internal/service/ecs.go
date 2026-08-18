@@ -128,7 +128,40 @@ func (s *Service) UpdateInstance(ctx context.Context, userID uint64, publicID st
 	if len([]rune(name)) > 100 {
 		return domain.ErrInvalidInput
 	}
+	if s.ecs != nil && name != "" {
+		resource, err := s.store.InstanceProvider(ctx, userID, publicID)
+		if err != nil {
+			return err
+		}
+		if resource.Name == "aliyun" && resource.ResourceID != "" {
+			if _, err := s.ecs.UpdateInstanceName(ctx, resource.ResourceID, name); err != nil {
+				return err
+			}
+		}
+	}
 	return s.store.UpdateInstance(ctx, userID, publicID, name, input.AutoRenew)
+}
+
+func (s *Service) ResetInstancePassword(ctx context.Context, userID uint64, publicID, password string) error {
+	password = strings.TrimSpace(password)
+	if len(password) < 8 || len(password) > 30 {
+		return domain.ErrInvalidInput
+	}
+	if s.ecs != nil {
+		resource, err := s.store.InstanceProvider(ctx, userID, publicID)
+		if err != nil {
+			return err
+		}
+		if resource.Name == "aliyun" && resource.ResourceID != "" {
+			if _, err := s.ecs.ResetInstancePassword(ctx, resource.ResourceID, password); err != nil {
+				return err
+			}
+			if _, err := s.ecs.RebootInstance(ctx, resource.ResourceID); err != nil {
+				return err
+			}
+		}
+	}
+	return nil
 }
 
 func (s *Service) InstanceAction(ctx context.Context, userID uint64, publicID, action string) error {
@@ -144,6 +177,8 @@ func (s *Service) InstanceAction(ctx context.Context, userID uint64, publicID, a
 				_, providerErr = s.ecs.StartInstance(ctx, resource.ResourceID)
 			case "stop":
 				_, providerErr = s.ecs.StopInstance(ctx, resource.ResourceID)
+			case "restart":
+				_, providerErr = s.ecs.RebootInstance(ctx, resource.ResourceID)
 			default:
 				return domain.ErrInvalidInput
 			}

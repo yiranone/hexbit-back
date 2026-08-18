@@ -296,6 +296,19 @@ func (s *Store) ProviderResource(ctx context.Context, userID uint64, resourceTyp
 	return resource, err
 }
 
+// ProviderResourceByProviderID resolves an Alibaba resource back to the
+// platform public id when reconciling provider list responses.
+func (s *Store) ProviderResourceByProviderID(ctx context.Context, userID uint64, resourceType, providerID string) (ProviderResource, error) {
+	var resource ProviderResource
+	err := s.db.QueryRowContext(ctx, `SELECT public_id,resource_type,provider_name,provider_resource_id,
+		COALESCE(region_id,''),status FROM provider_resources WHERE user_id=? AND resource_type=? AND provider_resource_id=?`, userID, resourceType, providerID).
+		Scan(&resource.PublicID, &resource.ResourceType, &resource.ProviderName, &resource.ProviderResourceID, &resource.RegionID, &resource.Status)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ProviderResource{}, domain.ErrNotFound
+	}
+	return resource, err
+}
+
 func (s *Store) DeleteProviderResource(ctx context.Context, userID uint64, resourceType, publicID string) error {
 	result, err := s.db.ExecContext(ctx, "DELETE FROM provider_resources WHERE user_id=? AND resource_type=? AND public_id=?", userID, resourceType, publicID)
 	return affectedOrNotFound(result, err)
@@ -682,6 +695,15 @@ func (s *Store) InstanceProvider(ctx context.Context, userID uint64, publicID st
 		return InstanceProvider{}, domain.ErrNotFound
 	}
 	return item, err
+}
+
+func (s *Store) InstancePublicIDByProviderID(ctx context.Context, userID uint64, providerID string) (string, error) {
+	var publicID string
+	err := s.db.QueryRowContext(ctx, `SELECT public_id FROM instances WHERE user_id=? AND provider_resource_id=? AND deleted_at IS NULL`, userID, providerID).Scan(&publicID)
+	if errors.Is(err, sql.ErrNoRows) {
+		return "", domain.ErrNotFound
+	}
+	return publicID, err
 }
 
 func (s *Store) queryInstances(ctx context.Context, where string, args []any) ([]domain.Instance, error) {

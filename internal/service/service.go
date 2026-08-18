@@ -51,9 +51,18 @@ func (s *Service) SetNetworkProvider(client provider.Network)   { s.network = cl
 func (s *Service) SetStorageProvider(client provider.Storage)   { s.storage = client }
 func (s *Service) SetSecurityProvider(client provider.Security) { s.security = client }
 
-func (s *Service) CloudVPCs(ctx context.Context) ([]provider.VPC, error) {
+func (s *Service) CloudVPCs(ctx context.Context, userID uint64) ([]provider.VPC, error) {
 	if s.network == nil {
 		return nil, domain.ErrProviderUnavailable
 	}
-	return s.network.ListVPCs(ctx)
+	items, err := s.network.ListVPCs(ctx)
+	if err != nil {
+		return nil, err
+	}
+	for index := range items {
+		if resource, lookupErr := s.store.ProviderResourceByProviderID(ctx, userID, "vpc", items[index].ID); lookupErr == nil {
+			items[index].ID = resource.PublicID
+		}
+	}
+	return items, nil
 }

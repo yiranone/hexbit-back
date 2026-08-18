@@ -57,6 +57,7 @@ func New(service *service.Service, store *store.Store, logger *slog.Logger, allo
 	protected.HandleFunc("GET /api/v1/instances", server.instances)
 	protected.HandleFunc("POST /api/v1/instances", server.createInstances)
 	protected.HandleFunc("PATCH /api/v1/instances/{id}", server.updateInstance)
+	protected.HandleFunc("POST /api/v1/instances/{id}/password", server.resetInstancePassword)
 	protected.HandleFunc("DELETE /api/v1/instances/{id}", server.deleteInstance)
 	protected.HandleFunc("POST /api/v1/instances/{id}/actions/{action}", server.instanceAction)
 	protected.HandleFunc("GET /api/v1/api-keys", server.apiKeys)
@@ -253,13 +254,23 @@ func (s *Server) instanceAction(w http.ResponseWriter, r *http.Request) {
 	respondEmpty(w, err)
 }
 
+func (s *Server) resetInstancePassword(w http.ResponseWriter, r *http.Request) {
+	var input struct {
+		Password string `json:"password"`
+	}
+	if !decodeJSON(w, r, &input) {
+		return
+	}
+	respondEmpty(w, s.service.ResetInstancePassword(r.Context(), userID(r.Context()), r.PathValue("id"), input.Password))
+}
+
 func (s *Server) apiKeys(w http.ResponseWriter, r *http.Request) {
 	result, err := s.service.APIKeys(r.Context(), userID(r.Context()))
 	respond(w, result, err, http.StatusOK)
 }
 
 func (s *Server) cloudVPCs(w http.ResponseWriter, r *http.Request) {
-	result, err := s.service.CloudVPCs(r.Context())
+	result, err := s.service.CloudVPCs(r.Context(), userID(r.Context()))
 	respond(w, result, err, http.StatusOK)
 }
 
@@ -268,6 +279,7 @@ func (s *Server) cloudCreateVPC(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
+	input.Token = cloudToken(r, input.Token)
 	result, err := s.service.CloudCreateVPC(r.Context(), userID(r.Context()), input)
 	respond(w, result, err, http.StatusCreated)
 }
@@ -278,7 +290,7 @@ func (s *Server) cloudDeleteVPC(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cloudSubnets(w http.ResponseWriter, r *http.Request) {
-	result, err := s.service.CloudSubnets(r.Context(), r.PathValue("id"))
+	result, err := s.service.CloudSubnets(r.Context(), userID(r.Context()), r.PathValue("id"))
 	respond(w, result, err, http.StatusOK)
 }
 
@@ -287,6 +299,7 @@ func (s *Server) cloudCreateSubnet(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
+	input.Token = cloudToken(r, input.Token)
 	result, err := s.service.CloudCreateSubnet(r.Context(), userID(r.Context()), input)
 	respond(w, result, err, http.StatusCreated)
 }
@@ -301,12 +314,13 @@ func (s *Server) cloudAllocateEIP(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
+	input.Token = cloudToken(r, input.Token)
 	result, err := s.service.CloudAllocateEIP(r.Context(), userID(r.Context()), input)
 	respond(w, result, err, http.StatusCreated)
 }
 
 func (s *Server) cloudEIPs(w http.ResponseWriter, r *http.Request) {
-	result, err := s.service.CloudEIPs(r.Context())
+	result, err := s.service.CloudEIPs(r.Context(), userID(r.Context()))
 	respond(w, result, err, http.StatusOK)
 }
 
@@ -332,7 +346,7 @@ func (s *Server) cloudUnassociateEIP(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cloudDisks(w http.ResponseWriter, r *http.Request) {
-	result, err := s.service.CloudDisks(r.Context(), r.URL.Query().Get("instance_id"))
+	result, err := s.service.CloudDisks(r.Context(), userID(r.Context()), r.URL.Query().Get("instance_id"))
 	respond(w, result, err, http.StatusOK)
 }
 
@@ -341,6 +355,7 @@ func (s *Server) cloudCreateDisk(w http.ResponseWriter, r *http.Request) {
 	if !decodeJSON(w, r, &input) {
 		return
 	}
+	input.Token = cloudToken(r, input.Token)
 	result, err := s.service.CloudCreateDisk(r.Context(), userID(r.Context()), input)
 	respond(w, result, err, http.StatusCreated)
 }
@@ -373,7 +388,7 @@ func (s *Server) cloudDetachDisk(w http.ResponseWriter, r *http.Request) {
 }
 
 func (s *Server) cloudSecurityGroups(w http.ResponseWriter, r *http.Request) {
-	result, err := s.service.CloudSecurityGroups(r.Context(), r.URL.Query().Get("vpc_id"))
+	result, err := s.service.CloudSecurityGroups(r.Context(), userID(r.Context()), r.URL.Query().Get("vpc_id"))
 	respond(w, result, err, http.StatusOK)
 }
 
@@ -382,6 +397,7 @@ func (s *Server) cloudCreateSecurityGroup(w http.ResponseWriter, r *http.Request
 	if !decodeJSON(w, r, &input) {
 		return
 	}
+	input.Token = cloudToken(r, input.Token)
 	result, err := s.service.CloudCreateSecurityGroup(r.Context(), userID(r.Context()), input)
 	respond(w, result, err, http.StatusCreated)
 }
@@ -396,6 +412,7 @@ func (s *Server) cloudAuthorizeSecurityGroup(w http.ResponseWriter, r *http.Requ
 	if !decodeJSON(w, r, &input) {
 		return
 	}
+	input.Token = cloudToken(r, input.Token)
 	result, err := s.service.CloudAuthorizeSecurityGroup(r.Context(), userID(r.Context()), r.PathValue("id"), input)
 	respond(w, result, err, http.StatusOK)
 }
@@ -407,6 +424,13 @@ func (s *Server) cloudRevokeSecurityGroup(w http.ResponseWriter, r *http.Request
 	}
 	result, err := s.service.CloudRevokeSecurityGroup(r.Context(), userID(r.Context()), r.PathValue("id"), input)
 	respond(w, result, err, http.StatusOK)
+}
+
+func cloudToken(r *http.Request, bodyToken string) string {
+	if headerToken := strings.TrimSpace(r.Header.Get("Idempotency-Key")); headerToken != "" {
+		return headerToken
+	}
+	return strings.TrimSpace(bodyToken)
 }
 
 func (s *Server) cloudResources(w http.ResponseWriter, r *http.Request) {
