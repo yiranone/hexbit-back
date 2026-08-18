@@ -79,6 +79,10 @@ environment variables.
 The provider maps catalog offering codes to Alibaba ECS instance types through
 `aliyun.instance_type_map`. `default_image_id`, `default_vswitch_id`, and
 `default_security_group_id` are provider-side IDs, not customer-facing names.
+Migration `009_chongqing_offerings.sql` adds the `cq-c4`, `cq-c8`, `cq-a10`, and
+`cq-a100` catalog codes used by the Chongqing console. The purchase API is the
+source of truth for instance creation; the browser persists its display snapshot
+only after that API returns successfully.
 The migration `007_provider_control_plane.sql` adds provider resource IDs,
 wallet reservations, and retryable resource operation records for later
 reconciliation workers. With the provider disabled, the existing local

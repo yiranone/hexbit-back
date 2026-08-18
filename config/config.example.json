@@ -41,6 +41,10 @@
     "default_vswitch_id": "",
     "default_security_group_id": "",
     "instance_type_map": {
+      "cq-c4": "ecs.g7.large",
+      "cq-c8": "ecs.g7.2xlarge",
+      "cq-a10": "ecs.gn7i-c16g1.4xlarge",
+      "cq-a100": "ecs.gn7-c16g1.2xlarge",
       "c-32": "ecs.g7.8xlarge",
       "p-24": "ecs.g7.6xlarge",
       "m-8": "ecs.r7.2xlarge",
