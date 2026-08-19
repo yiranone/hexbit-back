@@ -85,6 +85,11 @@ func (s *Service) CreateProviderAccount(ctx context.Context, userID uint64, inpu
 	if err != nil {
 		return store.ProviderAccount{}, err
 	}
+	if valid, err := s.store.ActiveAliyunRegion(ctx, account.RegionID); err != nil {
+		return store.ProviderAccount{}, err
+	} else if !valid {
+		return store.ProviderAccount{}, domain.ErrInvalidInput
+	}
 	if account.AccessKeyID == "" || strings.TrimSpace(account.AccessKeySecret) == "" {
 		return store.ProviderAccount{}, domain.ErrInvalidInput
 	}
@@ -101,6 +106,11 @@ func (s *Service) UpdateProviderAccount(ctx context.Context, userID uint64, publ
 	account, err := accountInput(AlibabaAccountInput(input))
 	if err != nil {
 		return err
+	}
+	if valid, err := s.store.ActiveAliyunRegion(ctx, account.RegionID); err != nil {
+		return err
+	} else if !valid {
+		return domain.ErrInvalidInput
 	}
 	return s.store.UpdateProviderAccount(ctx, publicID, account)
 }

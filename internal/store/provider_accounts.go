@@ -43,6 +43,31 @@ type ProviderAccountSecret struct {
 	SecurityToken   string
 }
 
+// ProviderAccountForSync returns the public account fields together with its
+// write-only credential material for an internal reconciliation worker.
+func (s *Store) ProviderAccountForSync(ctx context.Context, publicID string) (ProviderAccount, ProviderAccountSecret, error) {
+	var item ProviderAccount
+	var secret ProviderAccountSecret
+	err := s.db.QueryRowContext(ctx, `SELECT a.id,a.public_id,a.provider_name,a.name,COALESCE(a.account_id,''),a.region_id,
+		COALESCE(a.access_key_id,''),CASE WHEN COALESCE(a.access_key_secret,'') <> '' THEN 1 ELSE 0 END,
+		COALESCE(a.role_arn,''),COALESCE(a.role_session_name,''),COALESCE(a.endpoint,''),COALESCE(a.default_instance_type,''),COALESCE(a.default_image_id,''),
+		COALESCE(a.default_vswitch_id,''),COALESCE(a.default_security_group_id,''),a.status,
+		(SELECT COUNT(*) FROM provider_account_users au WHERE au.provider_account_id=a.id),
+		(SELECT COUNT(*) FROM provider_resources pr WHERE pr.provider_account_id=a.id) + (SELECT COUNT(*) FROM instances i WHERE i.provider_account_id=a.id AND i.deleted_at IS NULL),
+		a.last_tested_at,COALESCE(a.last_test_status,''),a.created_at,a.updated_at,
+		COALESCE(a.access_key_secret,''),COALESCE(a.security_token,'')
+		FROM provider_accounts a WHERE a.public_id=?`, publicID).Scan(
+		&item.ID, &item.PublicID, &item.ProviderName, &item.Name, &item.AccountID, &item.RegionID,
+		&item.AccessKeyID, &item.HasCredentials, &item.RoleARN, &item.RoleSessionName, &item.Endpoint,
+		&item.DefaultInstanceType, &item.DefaultImageID, &item.DefaultVSwitchID, &item.DefaultSecurityGroupID,
+		&item.Status, &item.BoundUserCount, &item.ResourceCount, &sql.NullTime{}, &item.LastTestStatus, &item.CreatedAt, &item.UpdatedAt,
+		&secret.AccessKeySecret, &secret.SecurityToken)
+	if errors.Is(err, sql.ErrNoRows) {
+		return ProviderAccount{}, ProviderAccountSecret{}, domain.ErrNotFound
+	}
+	return item, secret, err
+}
+
 type ProviderAccountUser struct {
 	UserID      string    `json:"user_id"`
 	Email       string    `json:"email"`

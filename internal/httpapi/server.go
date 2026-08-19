@@ -111,6 +111,13 @@ func New(service *service.Service, store *store.Store, logger *slog.Logger, allo
 	protected.HandleFunc("DELETE /api/v1/admin/provider-accounts/{id}/users/{userId}", server.adminUnbindProviderAccountUser)
 	protected.HandleFunc("GET /api/v1/admin/provider-resources", server.adminProviderResources)
 	protected.HandleFunc("POST /api/v1/admin/provider-resources/{resourceType}/{resourceId}/associate", server.adminAssociateProviderResource)
+	protected.HandleFunc("GET /api/v1/admin/sync/jobs", server.adminProviderSyncJobs)
+	protected.HandleFunc("POST /api/v1/admin/sync/jobs", server.adminCreateProviderSyncJob)
+	protected.HandleFunc("PATCH /api/v1/admin/sync/jobs/{id}", server.adminUpdateProviderSyncJob)
+	protected.HandleFunc("DELETE /api/v1/admin/sync/jobs/{id}", server.adminDisableProviderSyncJob)
+	protected.HandleFunc("POST /api/v1/admin/sync/jobs/{id}/run", server.adminRunProviderSyncJob)
+	protected.HandleFunc("GET /api/v1/admin/sync/jobs/{id}/runs", server.adminProviderSyncRuns)
+	protected.HandleFunc("GET /api/v1/admin/sync/resources", server.adminProviderSyncResources)
 	mux.Handle("/api/v1/", server.authenticate(protected))
 
 	return server.recoverPanic(server.requestID(server.logRequest(server.cors(mux))))

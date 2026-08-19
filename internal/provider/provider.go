@@ -15,6 +15,64 @@ type ECS interface {
 	DeleteInstance(ctx context.Context, providerID string) (OperationResult, error)
 }
 
+// Inventory is the read-only boundary used by provider reconciliation jobs.
+// It is deliberately separate from lifecycle interfaces so a sync cannot
+// accidentally mutate cloud resources.
+type Inventory interface {
+	ListInstances(ctx context.Context) ([]InstanceSnapshot, error)
+	ListMySQLInstances(ctx context.Context) ([]DatabaseSnapshot, error)
+	ListRedisInstances(ctx context.Context) ([]CacheSnapshot, error)
+	ListVPCs(ctx context.Context) ([]VPC, error)
+	ListSubnets(ctx context.Context, vpcID string) ([]Subnet, error)
+	ListEIPs(ctx context.Context) ([]EIP, error)
+	ListDisks(ctx context.Context, instanceID string) ([]Disk, error)
+	ListSecurityGroups(ctx context.Context, vpcID string) ([]SecurityGroup, error)
+}
+
+// DatabaseSnapshot and CacheSnapshot intentionally contain inventory metadata
+// only. Credentials and database contents are never fetched or persisted.
+type DatabaseSnapshot struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	RegionID         string `json:"region_id"`
+	ZoneID           string `json:"zone_id,omitempty"`
+	Status           string `json:"status"`
+	Engine           string `json:"engine"`
+	EngineVersion    string `json:"engine_version"`
+	InstanceClass    string `json:"instance_class,omitempty"`
+	ConnectionString string `json:"connection_string,omitempty"`
+	VPCID            string `json:"vpc_id,omitempty"`
+	VSwitchID        string `json:"vswitch_id,omitempty"`
+}
+
+type CacheSnapshot struct {
+	ID               string `json:"id"`
+	Name             string `json:"name"`
+	RegionID         string `json:"region_id"`
+	ZoneID           string `json:"zone_id,omitempty"`
+	Status           string `json:"status"`
+	EngineVersion    string `json:"engine_version"`
+	InstanceClass    string `json:"instance_class,omitempty"`
+	ConnectionDomain string `json:"connection_domain,omitempty"`
+	VPCID            string `json:"vpc_id,omitempty"`
+	VSwitchID        string `json:"vswitch_id,omitempty"`
+}
+
+type InstanceSnapshot struct {
+	ID           string `json:"id"`
+	Name         string `json:"name"`
+	RegionID     string `json:"region_id"`
+	ZoneID       string `json:"zone_id"`
+	Status       string `json:"status"`
+	InstanceType string `json:"instance_type"`
+	ImageID      string `json:"image_id"`
+	PublicIP     string `json:"public_ip,omitempty"`
+	PrivateIP    string `json:"private_ip,omitempty"`
+	VPCID        string `json:"vpc_id,omitempty"`
+	VSwitchID    string `json:"vswitch_id,omitempty"`
+	ChargeType   string `json:"charge_type,omitempty"`
+}
+
 type Network interface {
 	ListVPCs(ctx context.Context) ([]VPC, error)
 	CreateVPC(ctx context.Context, request CreateVPCRequest) (CreateResourceResult, error)

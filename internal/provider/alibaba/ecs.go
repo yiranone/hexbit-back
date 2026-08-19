@@ -20,6 +20,47 @@ type Client struct {
 	regionID string
 }
 
+func (c *Client) ListInstances(ctx context.Context) ([]provider.InstanceSnapshot, error) {
+	_ = ctx
+	if c == nil || c.client == nil {
+		return nil, errors.New("aliyun ecs client is not initialized")
+	}
+	request := (&ecs.DescribeInstancesRequest{}).SetRegionId(c.regionID).SetPageSize(100).SetPageNumber(1)
+	response, err := c.client.DescribeInstances(request)
+	if err != nil {
+		return nil, fmt.Errorf("aliyun DescribeInstances: %w", err)
+	}
+	result := make([]provider.InstanceSnapshot, 0)
+	if response == nil || response.Body == nil || response.Body.Instances == nil {
+		return result, nil
+	}
+	for _, item := range response.Body.Instances.Instance {
+		if item == nil || item.InstanceId == nil {
+			continue
+		}
+		snapshot := provider.InstanceSnapshot{
+			ID: stringValue(item.InstanceId), Name: stringValue(item.InstanceName), RegionID: stringValue(item.RegionId),
+			ZoneID: stringValue(item.ZoneId), Status: stringValue(item.Status), InstanceType: stringValue(item.InstanceType),
+			ImageID: stringValue(item.ImageId), ChargeType: stringValue(item.InstanceChargeType),
+		}
+		if item.EipAddress != nil {
+			snapshot.PublicIP = stringValue(item.EipAddress.IpAddress)
+		}
+		if item.VpcAttributes != nil {
+			snapshot.VPCID = stringValue(item.VpcAttributes.VpcId)
+			snapshot.VSwitchID = stringValue(item.VpcAttributes.VSwitchId)
+			if item.VpcAttributes.PrivateIpAddress != nil && len(item.VpcAttributes.PrivateIpAddress.IpAddress) > 0 {
+				snapshot.PrivateIP = stringValue(item.VpcAttributes.PrivateIpAddress.IpAddress[0])
+			}
+		}
+		if snapshot.PublicIP == "" && item.PublicIpAddress != nil && len(item.PublicIpAddress.IpAddress) > 0 {
+			snapshot.PublicIP = stringValue(item.PublicIpAddress.IpAddress[0])
+		}
+		result = append(result, snapshot)
+	}
+	return result, nil
+}
+
 func New(cfg config.AlibabaConfig) (*Client, error) {
 	openapiConfig, err := openAPIConfig(cfg)
 	if err != nil {

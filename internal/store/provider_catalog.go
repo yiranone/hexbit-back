@@ -64,6 +64,12 @@ func (s *Store) AliyunRegions(ctx context.Context) ([]AliyunRegion, error) {
 	return result, rows.Err()
 }
 
+func (s *Store) ActiveAliyunRegion(ctx context.Context, code string) (bool, error) {
+	var exists bool
+	err := s.db.QueryRowContext(ctx, "SELECT EXISTS(SELECT 1 FROM aliyun_regions WHERE code=? AND status='active')", strings.TrimSpace(code)).Scan(&exists)
+	return exists, err
+}
+
 func (s *Store) CreateAliyunRegion(ctx context.Context, input AliyunRegionInput, createdBy uint64) (AliyunRegion, error) {
 	result, err := s.db.ExecContext(ctx, `INSERT INTO aliyun_regions(public_id,code,name,status,created_by) VALUES(?,?,?,?,?)`, "areg_"+randomPublicID(), input.Code, input.Name, catalogStatus(input.Status), createdBy)
 	if err != nil {

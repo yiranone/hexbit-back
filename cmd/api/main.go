@@ -42,6 +42,8 @@ func main() {
 
 	repository := store.New(db)
 	appService := service.New(repository, cfg.JWTSecret, cfg.JWTIssuer, cfg.AccessTokenTTL)
+	shutdownSignal, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
+	defer stop()
 	if cfg.Alibaba.Enabled {
 		providerClient, providerErr := alibaba.New(cfg.Alibaba)
 		if providerErr != nil {
@@ -74,14 +76,13 @@ func main() {
 		})
 		logger.Info("aliyun ecs provider enabled", "region", cfg.Alibaba.RegionID, "account_id", cfg.Alibaba.AccountID)
 	}
+	appService.StartProviderSyncScheduler(shutdownSignal)
 	handler := httpapi.New(appService, repository, logger, cfg.CORSAllowedOrigins, cfg.EnableDemoTopUp)
 	server := &http.Server{
 		Addr: cfg.HTTPAddr, Handler: handler, ReadHeaderTimeout: 5 * time.Second,
 		ReadTimeout: 15 * time.Second, WriteTimeout: 30 * time.Second, IdleTimeout: 60 * time.Second,
 	}
 
-	shutdownSignal, stop := signal.NotifyContext(ctx, os.Interrupt, syscall.SIGTERM)
-	defer stop()
 	go func() {
 		logger.Info("api listening", "address", cfg.HTTPAddr, "environment", cfg.Environment)
 		if err := server.ListenAndServe(); err != nil && !errors.Is(err, http.ErrServerClosed) {
