@@ -143,7 +143,7 @@ jobs:
         run: |
           remote_script="/tmp/hexbit-back-deploy-$GITHUB_RUN_ID.sh"
           remote_archive="/tmp/hexbit-back-image-$GITHUB_RUN_ID.tar.gz"
-          config_file="${DEPLOY_CONFIG_FILE:-$DEPLOY_PATH/config/config.local.json}"
+          config_file="${DEPLOY_CONFIG_FILE:-$DEPLOY_PATH/config/config.json}"
           scp -P "$SSH_PORT" ./hexbit-back.tar.gz "$SSH_USER@$SSH_HOST:$remote_archive"
           scp -P "$SSH_PORT" ./scripts/remote-deploy.sh "$SSH_USER@$SSH_HOST:$remote_script"
           ssh -p "$SSH_PORT" "$SSH_USER@$SSH_HOST" \
