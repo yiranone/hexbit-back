@@ -93,7 +93,7 @@ func (c *NetworkClient) ListSubnets(ctx context.Context, vpcID string) ([]provid
 		if item == nil {
 			continue
 		}
-		result = append(result, provider.Subnet{ID: stringValue(item.VSwitchId), VPCID: stringValue(item.VpcId), Name: stringValue(item.VSwitchName), ZoneID: stringValue(item.ZoneId), CIDR: stringValue(item.CidrBlock), AvailableIP: int64Value(item.AvailableIpAddressCount), Status: stringValue(item.Status)})
+		result = append(result, provider.Subnet{ID: stringValue(item.VSwitchId), VPCID: stringValue(item.VpcId), RegionID: c.regionID, Name: stringValue(item.VSwitchName), ZoneID: stringValue(item.ZoneId), CIDR: stringValue(item.CidrBlock), AvailableIP: int64Value(item.AvailableIpAddressCount), Status: stringValue(item.Status)})
 	}
 	return result, nil
 }
@@ -137,7 +137,7 @@ func (c *NetworkClient) AllocateEIP(ctx context.Context, input provider.Allocate
 	if response == nil || response.Body == nil || response.Body.AllocationId == nil {
 		return provider.EIP{}, errors.New("aliyun AllocateEipAddress returned no allocation id")
 	}
-	return provider.EIP{AllocationID: stringValue(response.Body.AllocationId), Address: stringValue(response.Body.EipAddress), Status: "available"}, nil
+	return provider.EIP{AllocationID: stringValue(response.Body.AllocationId), RegionID: c.regionID, Address: stringValue(response.Body.EipAddress), Status: "available"}, nil
 }
 
 func (c *NetworkClient) ListEIPs(ctx context.Context) ([]provider.EIP, error) {
@@ -154,7 +154,7 @@ func (c *NetworkClient) ListEIPs(ctx context.Context) ([]provider.EIP, error) {
 		if item == nil {
 			continue
 		}
-		result = append(result, provider.EIP{AllocationID: stringValue(item.AllocationId), Address: stringValue(item.IpAddress), Status: stringValue(item.Status)})
+		result = append(result, provider.EIP{AllocationID: stringValue(item.AllocationId), RegionID: c.regionID, Address: stringValue(item.IpAddress), Status: stringValue(item.Status)})
 	}
 	return result, nil
 }

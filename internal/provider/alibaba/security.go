@@ -46,7 +46,7 @@ func (c *SecurityClient) ListSecurityGroups(ctx context.Context, vpcID string) (
 		if item == nil {
 			continue
 		}
-		result = append(result, provider.SecurityGroup{ID: stringValue(item.SecurityGroupId), Name: stringValue(item.SecurityGroupName), VPCID: stringValue(item.VpcId), Description: stringValue(item.Description), RuleCount: int32Value(item.RuleCount)})
+		result = append(result, provider.SecurityGroup{ID: stringValue(item.SecurityGroupId), Name: stringValue(item.SecurityGroupName), VPCID: stringValue(item.VpcId), RegionID: c.regionID, Description: stringValue(item.Description), RuleCount: int32Value(item.RuleCount)})
 	}
 	return result, nil
 }

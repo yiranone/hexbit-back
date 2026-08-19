@@ -4,6 +4,7 @@ import (
 	"context"
 	"errors"
 	"fmt"
+	"strings"
 
 	"hexbit-back/internal/config"
 	"hexbit-back/internal/provider"
@@ -31,6 +32,7 @@ func (c *Client) ListInstances(ctx context.Context) ([]provider.InstanceSnapshot
 		return nil, fmt.Errorf("aliyun DescribeInstances: %w", err)
 	}
 	result := make([]provider.InstanceSnapshot, 0)
+	prepaidIDs := make([]string, 0)
 	if response == nil || response.Body == nil || response.Body.Instances == nil {
 		return result, nil
 	}
@@ -39,9 +41,26 @@ func (c *Client) ListInstances(ctx context.Context) ([]provider.InstanceSnapshot
 			continue
 		}
 		snapshot := provider.InstanceSnapshot{
-			ID: stringValue(item.InstanceId), Name: stringValue(item.InstanceName), RegionID: stringValue(item.RegionId),
-			ZoneID: stringValue(item.ZoneId), Status: stringValue(item.Status), InstanceType: stringValue(item.InstanceType),
-			ImageID: stringValue(item.ImageId), ChargeType: stringValue(item.InstanceChargeType),
+			ID: stringValue(item.InstanceId), Name: stringValue(item.InstanceName), Description: stringValue(item.Description), HostName: stringValue(item.HostName),
+			RegionID: stringValue(item.RegionId), ZoneID: stringValue(item.ZoneId), Status: stringValue(item.Status),
+			InstanceType: stringValue(item.InstanceType), InstanceTypeFamily: stringValue(item.InstanceTypeFamily), VCPU: intValue(item.Cpu), MemoryMiB: intValue(item.Memory), MemoryGiB: float64(intValue(item.Memory)) / 1024,
+			ImageID: stringValue(item.ImageId), OSName: stringValue(item.OSName), OSType: stringValue(item.OSType),
+			NetworkType: stringValue(item.InstanceNetworkType), PublicBandwidthInMbps: intValue(item.InternetMaxBandwidthIn),
+			PublicBandwidthOutMbps: intValue(item.InternetMaxBandwidthOut), InternetChargeType: stringValue(item.InternetChargeType),
+			ChargeType: stringValue(item.InstanceChargeType), CreationTime: stringValue(item.CreationTime), ExpiredTime: stringValue(item.ExpiredTime),
+			AutoReleaseTime: stringValue(item.AutoReleaseTime), ResourceGroupID: stringValue(item.ResourceGroupId), KeyPairName: stringValue(item.KeyPairName),
+			DeletionProtection: boolValue(item.DeletionProtection), StoppedMode: stringValue(item.StoppedMode), SpotStrategy: stringValue(item.SpotStrategy),
+			GPUAmount: intValue(item.GPUAmount), GPUSpec: stringValue(item.GPUSpec),
+		}
+		if snapshot.ChargeType == "PrePaid" {
+			prepaidIDs = append(prepaidIDs, snapshot.ID)
+		}
+		if item.SecurityGroupIds != nil {
+			for _, groupID := range item.SecurityGroupIds.SecurityGroupId {
+				if value := stringValue(groupID); value != "" {
+					snapshot.SecurityGroupIDs = append(snapshot.SecurityGroupIDs, value)
+				}
+			}
 		}
 		if item.EipAddress != nil {
 			snapshot.PublicIP = stringValue(item.EipAddress.IpAddress)
@@ -58,7 +77,62 @@ func (c *Client) ListInstances(ctx context.Context) ([]provider.InstanceSnapshot
 		}
 		result = append(result, snapshot)
 	}
+	// These are optional read-only enrichments. An account may not have
+	// permission for them, and that must not hide the base instance inventory.
+	c.enrichHealth(result)
+	c.enrichAutoRenew(result, prepaidIDs)
 	return result, nil
+}
+
+func (c *Client) enrichHealth(instances []provider.InstanceSnapshot) {
+	if len(instances) == 0 || c == nil || c.client == nil {
+		return
+	}
+	ids := make([]*string, 0, len(instances))
+	for _, item := range instances {
+		ids = append(ids, tea.String(item.ID))
+	}
+	response, err := c.client.DescribeInstancesFullStatus((&ecs.DescribeInstancesFullStatusRequest{}).
+		SetRegionId(c.regionID).SetInstanceId(ids).SetPageNumber(1).SetPageSize(100))
+	if err != nil || response == nil || response.Body == nil || response.Body.InstanceFullStatusSet == nil {
+		return
+	}
+	healthByID := make(map[string]string)
+	for _, item := range response.Body.InstanceFullStatusSet.InstanceFullStatusType {
+		if item != nil && item.InstanceId != nil && item.HealthStatus != nil {
+			healthByID[stringValue(item.InstanceId)] = stringValue(item.HealthStatus.Name)
+		}
+	}
+	for index := range instances {
+		instances[index].HealthStatus = healthByID[instances[index].ID]
+	}
+}
+
+func (c *Client) enrichAutoRenew(instances []provider.InstanceSnapshot, prepaidIDs []string) {
+	if len(prepaidIDs) == 0 || c == nil || c.client == nil {
+		return
+	}
+	response, err := c.client.DescribeInstanceAutoRenewAttribute((&ecs.DescribeInstanceAutoRenewAttributeRequest{}).
+		SetRegionId(c.regionID).SetInstanceId(strings.Join(prepaidIDs, ",")).SetPageNumber("1").SetPageSize("100"))
+	if err != nil || response == nil || response.Body == nil || response.Body.InstanceRenewAttributes == nil {
+		return
+	}
+	renewByID := make(map[string]provider.InstanceSnapshot)
+	for _, item := range response.Body.InstanceRenewAttributes.InstanceRenewAttribute {
+		if item == nil || item.InstanceId == nil {
+			continue
+		}
+		renewByID[stringValue(item.InstanceId)] = provider.InstanceSnapshot{
+			AutoRenewEnabled: boolValue(item.AutoRenewEnabled), RenewalStatus: stringValue(item.RenewalStatus),
+			RenewalDuration: intValue(item.Duration), RenewalPeriodUnit: stringValue(item.PeriodUnit),
+		}
+	}
+	for index := range instances {
+		if renew, ok := renewByID[instances[index].ID]; ok {
+			instances[index].AutoRenewEnabled, instances[index].RenewalStatus = renew.AutoRenewEnabled, renew.RenewalStatus
+			instances[index].RenewalDuration, instances[index].RenewalPeriodUnit = renew.RenewalDuration, renew.RenewalPeriodUnit
+		}
+	}
 }
 
 func New(cfg config.AlibabaConfig) (*Client, error) {
@@ -200,4 +274,18 @@ func max(value, minimum uint) uint {
 		return minimum
 	}
 	return value
+}
+
+func intValue(value *int32) int32 {
+	if value == nil {
+		return 0
+	}
+	return *value
+}
+
+func boolValue(value *bool) bool {
+	if value == nil {
+		return false
+	}
+	return *value
 }

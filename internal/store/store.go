@@ -260,9 +260,10 @@ type Purchase struct {
 }
 
 type InstanceProvider struct {
-	Name       string
-	ResourceID string
-	Region     string
+	Name              string
+	ResourceID        string
+	Region            string
+	ProviderAccountID string
 }
 
 type ProviderResource struct {
@@ -637,6 +638,11 @@ func (s *Store) PurchaseInstances(ctx context.Context, p Purchase) ([]domain.Ins
 }
 
 func (s *Store) Instances(ctx context.Context, userID uint64, status, query string) ([]domain.Instance, error) {
+	// Backfill snapshots created before the projection was introduced, then
+	// serve the same instances table for local and synchronized resources.
+	if err := s.MaterializeProviderSyncInstances(ctx, ""); err != nil {
+		return nil, err
+	}
 	where := "i.user_id=? AND i.deleted_at IS NULL"
 	args := []any{userID}
 	if status != "" {
@@ -689,9 +695,9 @@ func (s *Store) SetInstanceProviders(ctx context.Context, userID uint64, ids []s
 
 func (s *Store) InstanceProvider(ctx context.Context, userID uint64, publicID string) (InstanceProvider, error) {
 	var item InstanceProvider
-	err := s.db.QueryRowContext(ctx, `SELECT provider_name,COALESCE(provider_resource_id,''),COALESCE(provider_region,'')
-		FROM instances WHERE user_id=? AND public_id=? AND deleted_at IS NULL`, userID, publicID).
-		Scan(&item.Name, &item.ResourceID, &item.Region)
+	err := s.db.QueryRowContext(ctx, `SELECT COALESCE(i.provider_name,''),COALESCE(i.provider_resource_id,''),COALESCE(i.provider_region,''),COALESCE(a.public_id,'')
+		FROM instances i LEFT JOIN provider_accounts a ON a.id=i.provider_account_id WHERE i.user_id=? AND i.public_id=? AND i.deleted_at IS NULL`, userID, publicID).
+		Scan(&item.Name, &item.ResourceID, &item.Region, &item.ProviderAccountID)
 	if errors.Is(err, sql.ErrNoRows) {
 		return InstanceProvider{}, domain.ErrNotFound
 	}
@@ -712,8 +718,9 @@ func (s *Store) queryInstances(ctx context.Context, where string, args []any) ([
 		CONCAT(COALESCE(o.gpu_model,o.cpu_model),' · ',o.vcpu,'C ',o.memory_gib,'G'),o.disk_gib,i.image,
 		i.public_ip,i.private_ip,i.billing_mode,
 		CASE WHEN i.billing_mode='hourly' THEN o.price_hourly ELSE o.price_monthly END,o.currency,
-		i.duration_months,i.auto_renew,i.vpc,i.expires_at,i.created_at,i.updated_at
-		FROM instances i JOIN offerings o ON o.id=i.offering_id JOIN regions r ON r.id=o.region_id WHERE ` + where + ` ORDER BY i.created_at DESC`
+		i.duration_months,i.auto_renew,i.vpc,i.expires_at,i.created_at,i.updated_at,
+		COALESCE(i.provider_name,''),COALESCE(i.provider_resource_id,''),COALESCE(a.public_id,''),COALESCE(i.provider_status,''),COALESCE(i.provider_metadata,JSON_OBJECT())
+		FROM instances i JOIN offerings o ON o.id=i.offering_id JOIN regions r ON r.id=o.region_id LEFT JOIN provider_accounts a ON a.id=i.provider_account_id WHERE ` + where + ` ORDER BY i.created_at DESC`
 	rows, err := s.db.QueryContext(ctx, query, args...)
 	if err != nil {
 		return nil, err
@@ -722,11 +729,31 @@ func (s *Store) queryInstances(ctx context.Context, where string, args []any) ([
 	result := make([]domain.Instance, 0)
 	for rows.Next() {
 		var item domain.Instance
+		var providerMetadata []byte
 		if err := rows.Scan(&item.ID, &item.PublicID, &item.UserID, &item.OfferingID, &item.OfferingCode,
 			&item.OfferingName, &item.Name, &item.Status, &item.Region, &item.Zone, &item.Spec, &item.DiskGiB,
 			&item.Image, &item.PublicIP, &item.PrivateIP, &item.BillingMode, &item.Price, &item.Currency,
-			&item.DurationMonths, &item.AutoRenew, &item.VPC, &item.ExpiresAt, &item.CreatedAt, &item.UpdatedAt); err != nil {
+			&item.DurationMonths, &item.AutoRenew, &item.VPC, &item.ExpiresAt, &item.CreatedAt, &item.UpdatedAt,
+			&item.ProviderName, &item.ProviderResourceID, &item.ProviderAccountID, &item.ProviderStatus, &providerMetadata); err != nil {
 			return nil, err
+		}
+		var network struct {
+			Subnet           string   `json:"vswitch_id"`
+			NetworkType      string   `json:"network_type"`
+			Bandwidth        float64  `json:"public_bandwidth_in_mbps"`
+			BandwidthOut     float64  `json:"public_bandwidth_out_mbps"`
+			SecurityGroupIDs []string `json:"security_group_ids"`
+		}
+		if err := json.Unmarshal(providerMetadata, &network); err == nil {
+			item.Subnet = network.Subnet
+			item.NetworkType = network.NetworkType
+			if network.Bandwidth > 0 {
+				item.Bandwidth = uint(network.Bandwidth)
+			}
+			if network.BandwidthOut > 0 {
+				item.BandwidthOut = uint(network.BandwidthOut)
+			}
+			item.SecurityGroupIDs = network.SecurityGroupIDs
 		}
 		result = append(result, item)
 	}

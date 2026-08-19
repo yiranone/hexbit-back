@@ -148,15 +148,26 @@ func (s *Store) providerSyncJobByPublicID(ctx context.Context, publicID string) 
 }
 
 func (s *Store) UpdateProviderSyncJob(ctx context.Context, publicID string, input ProviderSyncJobInput) error {
+	current, err := s.providerSyncJobByPublicID(ctx, publicID)
+	if err != nil {
+		return err
+	}
+	// A sync job is owned by one provider account. Do not silently move it to
+	// another account when a stale client submits an old job ID.
+	if current.ProviderAccountID != input.ProviderAccountID {
+		return domain.ErrNotFound
+	}
 	interval := input.IntervalSeconds
 	if interval < 60 {
 		interval = 3600
 	}
-	result, err := s.db.ExecContext(ctx, `UPDATE provider_sync_jobs j JOIN provider_accounts a ON a.public_id=? SET j.name=?,j.enabled=?,j.interval_seconds=?,j.resource_types=? WHERE j.public_id=?`, input.ProviderAccountID, input.Name, input.Enabled, interval, resourceTypesCSV(input.ResourceTypes), publicID)
+	_, err = s.db.ExecContext(ctx, `UPDATE provider_sync_jobs j JOIN provider_accounts a ON a.public_id=? SET j.name=?,j.enabled=?,j.interval_seconds=?,j.resource_types=? WHERE j.public_id=?`, input.ProviderAccountID, input.Name, input.Enabled, interval, resourceTypesCSV(input.ResourceTypes), publicID)
 	if err != nil {
 		return err
 	}
-	return affectedOrNotFound(result, nil)
+	// MySQL reports zero affected rows for an idempotent update. The existence
+	// check above makes both changed and unchanged updates successful.
+	return nil
 }
 
 func (s *Store) DisableProviderSyncJob(ctx context.Context, publicID string) error {
@@ -276,8 +287,26 @@ func (s *Store) MarkProviderSyncResourcesStale(ctx context.Context, accountPubli
 		}
 		query += " AND r.resource_type IN (" + strings.Join(placeholders, ",") + ")"
 	}
-	_, err := s.db.ExecContext(ctx, query, args...)
-	return err
+	if _, err := s.db.ExecContext(ctx, query, args...); err != nil {
+		return err
+	}
+	if hasResourceType(resourceTypes, "instance") {
+		_, err := s.db.ExecContext(ctx, `UPDATE instances i JOIN provider_accounts a ON a.id=i.provider_account_id
+			SET i.status='deleted',i.deleted_at=NOW(6),i.provider_status='deleted',i.last_synced_at=NOW(6)
+			WHERE a.public_id=? AND i.provider_name='aliyun' AND i.provider_resource_id IN
+				(SELECT r.provider_resource_id FROM provider_sync_resources r WHERE r.provider_account_id=a.id AND r.resource_type='instance' AND r.status='deleted')`, accountPublicID)
+		return err
+	}
+	return nil
+}
+
+func hasResourceType(types []string, value string) bool {
+	for _, item := range types {
+		if item == value {
+			return true
+		}
+	}
+	return false
 }
 
 func (s *Store) AdminProviderSyncResources(ctx context.Context, accountPublicID, resourceType string) ([]ProviderSyncResource, error) {

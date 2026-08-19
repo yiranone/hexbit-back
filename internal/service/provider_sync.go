@@ -104,7 +104,14 @@ func (s *Service) AdminProviderSyncResources(ctx context.Context, userID uint64,
 	if resourceType != "" && !allowedSyncResourceTypes[resourceType] {
 		return nil, domain.ErrInvalidInput
 	}
-	return s.store.AdminProviderSyncResources(ctx, strings.TrimSpace(accountID), strings.TrimSpace(resourceType))
+	accountID = strings.TrimSpace(accountID)
+	resourceType = strings.TrimSpace(resourceType)
+	if resourceType == "" || resourceType == "instance" {
+		if err := s.store.MaterializeProviderSyncInstances(ctx, accountID); err != nil {
+			return nil, err
+		}
+	}
+	return s.store.AdminProviderSyncResources(ctx, accountID, resourceType)
 }
 
 // RunAdminProviderSync queues a real provider API reconciliation. The caller
@@ -276,6 +283,11 @@ func (s *Service) syncAccountInventory(ctx context.Context, job store.ProviderSy
 	}
 	if err := s.store.MarkProviderSyncResourcesStale(ctx, account.PublicID, job.ResourceTypes, seenAt); err != nil {
 		return count, err
+	}
+	if hasSyncType(job.ResourceTypes, "instance") {
+		if err := s.store.MaterializeProviderSyncInstances(ctx, account.PublicID); err != nil {
+			return count, err
+		}
 	}
 	return count, nil
 }

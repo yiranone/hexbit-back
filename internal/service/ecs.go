@@ -4,9 +4,12 @@ import (
 	"context"
 	"fmt"
 	"strings"
+	"time"
 
+	"hexbit-back/internal/config"
 	"hexbit-back/internal/domain"
 	"hexbit-back/internal/provider"
+	"hexbit-back/internal/provider/alibaba"
 	"hexbit-back/internal/store"
 )
 
@@ -128,13 +131,13 @@ func (s *Service) UpdateInstance(ctx context.Context, userID uint64, publicID st
 	if len([]rune(name)) > 100 {
 		return domain.ErrInvalidInput
 	}
-	if s.ecs != nil && name != "" {
-		resource, err := s.store.InstanceProvider(ctx, userID, publicID)
+	if name != "" {
+		ecsClient, resource, err := s.instanceECS(ctx, userID, publicID)
 		if err != nil {
 			return err
 		}
-		if resource.Name == "aliyun" && resource.ResourceID != "" {
-			if _, err := s.ecs.UpdateInstanceName(ctx, resource.ResourceID, name); err != nil {
+		if ecsClient != nil && resource.Name == "aliyun" && resource.ResourceID != "" {
+			if _, err := ecsClient.UpdateInstanceName(ctx, resource.ResourceID, name); err != nil {
 				return err
 			}
 		}
@@ -147,16 +150,16 @@ func (s *Service) ResetInstancePassword(ctx context.Context, userID uint64, publ
 	if len(password) < 8 || len(password) > 30 {
 		return domain.ErrInvalidInput
 	}
-	if s.ecs != nil {
-		resource, err := s.store.InstanceProvider(ctx, userID, publicID)
-		if err != nil {
-			return err
-		}
+	ecsClient, resource, err := s.instanceECS(ctx, userID, publicID)
+	if err != nil {
+		return err
+	}
+	if ecsClient != nil {
 		if resource.Name == "aliyun" && resource.ResourceID != "" {
-			if _, err := s.ecs.ResetInstancePassword(ctx, resource.ResourceID, password); err != nil {
+			if _, err := ecsClient.ResetInstancePassword(ctx, resource.ResourceID, password); err != nil {
 				return err
 			}
-			if _, err := s.ecs.RebootInstance(ctx, resource.ResourceID); err != nil {
+			if _, err := ecsClient.RebootInstance(ctx, resource.ResourceID); err != nil {
 				return err
 			}
 		}
@@ -165,20 +168,20 @@ func (s *Service) ResetInstancePassword(ctx context.Context, userID uint64, publ
 }
 
 func (s *Service) InstanceAction(ctx context.Context, userID uint64, publicID, action string) error {
-	if s.ecs != nil {
-		resource, err := s.store.InstanceProvider(ctx, userID, publicID)
-		if err != nil {
-			return err
-		}
+	ecsClient, resource, err := s.instanceECS(ctx, userID, publicID)
+	if err != nil {
+		return err
+	}
+	if ecsClient != nil {
 		if resource.Name == "aliyun" && resource.ResourceID != "" {
 			var providerErr error
 			switch action {
 			case "start":
-				_, providerErr = s.ecs.StartInstance(ctx, resource.ResourceID)
+				_, providerErr = ecsClient.StartInstance(ctx, resource.ResourceID)
 			case "stop":
-				_, providerErr = s.ecs.StopInstance(ctx, resource.ResourceID)
+				_, providerErr = ecsClient.StopInstance(ctx, resource.ResourceID)
 			case "restart":
-				_, providerErr = s.ecs.RebootInstance(ctx, resource.ResourceID)
+				_, providerErr = ecsClient.RebootInstance(ctx, resource.ResourceID)
 			default:
 				return domain.ErrInvalidInput
 			}
@@ -191,16 +194,44 @@ func (s *Service) InstanceAction(ctx context.Context, userID uint64, publicID, a
 }
 
 func (s *Service) DeleteInstance(ctx context.Context, userID uint64, publicID string) error {
-	if s.ecs != nil {
-		resource, err := s.store.InstanceProvider(ctx, userID, publicID)
-		if err != nil {
-			return err
-		}
+	ecsClient, resource, err := s.instanceECS(ctx, userID, publicID)
+	if err != nil {
+		return err
+	}
+	if ecsClient != nil {
 		if resource.Name == "aliyun" && resource.ResourceID != "" {
-			if _, err := s.ecs.DeleteInstance(ctx, resource.ResourceID); err != nil {
+			if _, err := ecsClient.DeleteInstance(ctx, resource.ResourceID); err != nil {
 				return err
 			}
 		}
 	}
 	return s.store.DeleteInstance(ctx, userID, publicID)
+}
+
+func (s *Service) instanceECS(ctx context.Context, userID uint64, publicID string) (provider.ECS, store.InstanceProvider, error) {
+	resource, err := s.store.InstanceProvider(ctx, userID, publicID)
+	if err != nil {
+		return nil, store.InstanceProvider{}, err
+	}
+	if resource.ProviderAccountID == "" || resource.Name != "aliyun" {
+		return s.ecs, resource, nil
+	}
+	account, secret, err := s.store.ProviderAccountForSync(ctx, resource.ProviderAccountID)
+	if err != nil {
+		return nil, resource, err
+	}
+	if account.Status != "active" {
+		return nil, resource, fmt.Errorf("provider account %s is disabled", account.Name)
+	}
+	client, err := alibaba.New(config.AlibabaConfig{
+		Enabled: true, AccountID: account.AccountID, RegionID: account.RegionID,
+		AccessKeyID: account.AccessKeyID, AccessKeySecret: secret.AccessKeySecret,
+		SecurityToken: secret.SecurityToken, RoleARN: account.RoleARN,
+		RoleSessionName: account.RoleSessionName, Endpoint: account.Endpoint,
+		RequestTimeout: 15 * time.Second, MaxRetries: 3,
+	})
+	if err != nil {
+		return nil, resource, err
+	}
+	return client, resource, nil
 }
