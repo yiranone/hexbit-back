@@ -208,12 +208,12 @@ func (s *Store) UpdateProviderAccount(ctx context.Context, publicID string, inpu
 		}
 		return err
 	}
-	return affectedOrNotFound(result, nil)
+	return s.updateOrNotFound(ctx, result, nil, "SELECT 1 FROM provider_accounts WHERE public_id=?", publicID)
 }
 
 func (s *Store) DeleteProviderAccount(ctx context.Context, publicID string) error {
 	result, err := s.db.ExecContext(ctx, "UPDATE provider_accounts SET status='disabled' WHERE public_id=?", publicID)
-	return affectedOrNotFound(result, err)
+	return s.updateOrNotFound(ctx, result, err, "SELECT 1 FROM provider_accounts WHERE public_id=?", publicID)
 }
 
 func (s *Store) ProviderAccountUsers(ctx context.Context, publicID string) ([]ProviderAccountUser, error) {
@@ -245,8 +245,17 @@ func (s *Store) BindProviderAccountUser(ctx context.Context, accountPublicID, us
 		}
 		return err
 	}
-	if rows, _ := result.RowsAffected(); rows == 0 {
-		return domain.ErrNotFound
+	if rows, rowsErr := result.RowsAffected(); rowsErr != nil {
+		return rowsErr
+	} else if rows == 0 {
+		var exists int
+		if queryErr := s.db.QueryRowContext(ctx, `SELECT 1 FROM provider_accounts a CROSS JOIN users u
+			WHERE a.public_id=? AND u.public_id=?`, accountPublicID, userPublicID).Scan(&exists); queryErr != nil {
+			if queryErr == sql.ErrNoRows {
+				return domain.ErrNotFound
+			}
+			return queryErr
+		}
 	}
 	if isDefault {
 		_, err = s.db.ExecContext(ctx, `UPDATE provider_account_users au JOIN provider_accounts a ON a.id=au.provider_account_id SET au.is_default=FALSE WHERE au.user_id=(SELECT id FROM users WHERE public_id=?) AND a.public_id<>?`, userPublicID, accountPublicID)
@@ -256,7 +265,21 @@ func (s *Store) BindProviderAccountUser(ctx context.Context, accountPublicID, us
 
 func (s *Store) UnbindProviderAccountUser(ctx context.Context, accountPublicID, userPublicID string) error {
 	result, err := s.db.ExecContext(ctx, `DELETE au FROM provider_account_users au JOIN provider_accounts a ON a.id=au.provider_account_id JOIN users u ON u.id=au.user_id WHERE a.public_id=? AND u.public_id=?`, accountPublicID, userPublicID)
-	return affectedOrNotFound(result, err)
+	if err != nil {
+		return err
+	}
+	if rows, rowsErr := result.RowsAffected(); rowsErr != nil {
+		return rowsErr
+	} else if rows > 0 {
+		return nil
+	}
+	var exists int
+	err = s.db.QueryRowContext(ctx, `SELECT 1 FROM provider_accounts a CROSS JOIN users u
+		WHERE a.public_id=? AND u.public_id=?`, accountPublicID, userPublicID).Scan(&exists)
+	if err == sql.ErrNoRows {
+		return domain.ErrNotFound
+	}
+	return err
 }
 
 func (s *Store) AdminUsers(ctx context.Context) ([]domain.User, error) {
@@ -289,12 +312,12 @@ func (s *Store) UpdateAdminUser(ctx context.Context, publicID string, input Admi
 	if err != nil {
 		return err
 	}
-	return affectedOrNotFound(result, nil)
+	return s.updateOrNotFound(ctx, result, nil, "SELECT 1 FROM users WHERE public_id=?", publicID)
 }
 
 func (s *Store) DisableAdminUser(ctx context.Context, publicID string) error {
 	result, err := s.db.ExecContext(ctx, "UPDATE users SET status='disabled' WHERE public_id=? AND role <> 'admin'", publicID)
-	return affectedOrNotFound(result, err)
+	return s.updateOrNotFound(ctx, result, err, "SELECT 1 FROM users WHERE public_id=? AND role <> 'admin'", publicID)
 }
 
 func scanUserRows(row rowScanner) (domain.User, error) {

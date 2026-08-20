@@ -96,7 +96,7 @@ func (s *Store) UpdateChannel(ctx context.Context, publicID string, input Channe
 	if err != nil {
 		return err
 	}
-	return affectedOrNotFound(result, nil)
+	return s.updateOrNotFound(ctx, result, nil, "SELECT 1 FROM channels WHERE public_id=?", publicID)
 }
 
 func (s *Store) DeleteChannel(ctx context.Context, publicID string) error {
@@ -140,7 +140,8 @@ func (s *Store) AssignChannelUser(ctx context.Context, channelID, userID string)
 	if err != nil {
 		return err
 	}
-	return affectedOrNotFound(result, nil)
+	return s.updateOrNotFound(ctx, result, nil, `SELECT 1 FROM users u JOIN channels c ON c.id=u.channel_id
+		WHERE c.public_id=? AND u.public_id=? AND u.role IN ('member','viewer')`, channelID, userID)
 }
 
 func (s *Store) UnassignChannelUser(ctx context.Context, channelID, userID string) error {
@@ -148,7 +149,23 @@ func (s *Store) UnassignChannelUser(ctx context.Context, channelID, userID strin
 	if err != nil {
 		return err
 	}
-	return affectedOrNotFound(result, nil)
+	if affected, rowsErr := result.RowsAffected(); rowsErr != nil {
+		return rowsErr
+	} else if affected > 0 {
+		return nil
+	}
+	// Unassigning an already-unassigned user is idempotent, but still reject
+	// unknown channel or user IDs.
+	var exists int
+	err = s.db.QueryRowContext(ctx, `SELECT 1 FROM users u CROSS JOIN channels c
+		WHERE c.public_id=? AND u.public_id=? AND u.role IN ('member','viewer')`, channelID, userID).Scan(&exists)
+	if err == nil {
+		return nil
+	}
+	if err == sql.ErrNoRows {
+		return domain.ErrNotFound
+	}
+	return err
 }
 
 func channelStatus(status string) string {

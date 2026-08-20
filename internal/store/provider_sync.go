@@ -172,7 +172,7 @@ func (s *Store) UpdateProviderSyncJob(ctx context.Context, publicID string, inpu
 
 func (s *Store) DisableProviderSyncJob(ctx context.Context, publicID string) error {
 	result, err := s.db.ExecContext(ctx, "UPDATE provider_sync_jobs SET enabled=FALSE WHERE public_id=?", publicID)
-	return affectedOrNotFound(result, err)
+	return s.updateOrNotFound(ctx, result, err, "SELECT 1 FROM provider_sync_jobs WHERE public_id=?", publicID)
 }
 
 func (s *Store) DueProviderSyncJobs(ctx context.Context, now time.Time) ([]ProviderSyncJob, error) {

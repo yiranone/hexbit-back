@@ -776,7 +776,7 @@ func (s *Store) UpdateInstance(ctx context.Context, userID uint64, publicID, nam
 	}
 	args = append(args, userID, publicID)
 	result, err := s.db.ExecContext(ctx, "UPDATE instances SET "+strings.Join(parts, ",")+" WHERE user_id=? AND public_id=? AND deleted_at IS NULL", args...)
-	return affectedOrNotFound(result, err)
+	return s.updateOrNotFound(ctx, result, err, "SELECT 1 FROM instances WHERE user_id=? AND public_id=? AND deleted_at IS NULL", userID, publicID)
 }
 
 func (s *Store) InstanceAction(ctx context.Context, userID uint64, publicID, action string) error {
@@ -933,7 +933,7 @@ func (s *Store) CreateAPIKey(ctx context.Context, userID uint64, key domain.APIK
 func (s *Store) UpdateAPIKey(ctx context.Context, userID uint64, publicID, name, scope, status string, limit *float64) error {
 	result, err := s.db.ExecContext(ctx, `UPDATE api_keys SET name=?,permission_scope=?,monthly_limit=?,status=?
 		WHERE user_id=? AND public_id=? AND status <> 'revoked'`, name, scope, limit, status, userID, publicID)
-	return affectedOrNotFound(result, err)
+	return s.updateOrNotFound(ctx, result, err, "SELECT 1 FROM api_keys WHERE user_id=? AND public_id=? AND status <> 'revoked'", userID, publicID)
 }
 
 func (s *Store) RevokeAPIKey(ctx context.Context, userID uint64, publicID string) error {
@@ -981,6 +981,28 @@ func affectedOrNotFound(result sql.Result, err error) error {
 		return domain.ErrNotFound
 	}
 	return nil
+}
+
+// updateOrNotFound treats an idempotent UPDATE as success when the target
+// row still exists. MySQL reports zero affected rows when all submitted
+// values already match the stored values.
+func (s *Store) updateOrNotFound(ctx context.Context, result sql.Result, err error, existsQuery string, args ...any) error {
+	if err != nil {
+		return err
+	}
+	affected, err := result.RowsAffected()
+	if err != nil {
+		return err
+	}
+	if affected > 0 {
+		return nil
+	}
+	var marker int
+	err = s.db.QueryRowContext(ctx, existsQuery, args...).Scan(&marker)
+	if errors.Is(err, sql.ErrNoRows) {
+		return domain.ErrNotFound
+	}
+	return err
 }
 
 func nullIfEmpty(value string) any {

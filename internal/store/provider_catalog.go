@@ -105,12 +105,12 @@ func (s *Store) UpdateAliyunRegion(ctx context.Context, publicID string, input A
 		}
 		return err
 	}
-	return affectedOrNotFound(result, nil)
+	return s.updateOrNotFound(ctx, result, nil, "SELECT 1 FROM aliyun_regions WHERE public_id=?", publicID)
 }
 
 func (s *Store) DisableAliyunRegion(ctx context.Context, publicID string) error {
 	result, err := s.db.ExecContext(ctx, "UPDATE aliyun_regions SET status='disabled' WHERE public_id=?", publicID)
-	return affectedOrNotFound(result, err)
+	return s.updateOrNotFound(ctx, result, err, "SELECT 1 FROM aliyun_regions WHERE public_id=?", publicID)
 }
 
 func (s *Store) AliyunZones(ctx context.Context, regionID string) ([]AliyunZone, error) {
@@ -175,12 +175,12 @@ func (s *Store) UpdateAliyunZone(ctx context.Context, publicID string, input Ali
 		}
 		return err
 	}
-	return affectedOrNotFound(result, nil)
+	return s.updateOrNotFound(ctx, result, nil, "SELECT 1 FROM aliyun_zones WHERE public_id=?", publicID)
 }
 
 func (s *Store) DisableAliyunZone(ctx context.Context, publicID string) error {
 	result, err := s.db.ExecContext(ctx, "UPDATE aliyun_zones SET status='disabled' WHERE public_id=?", publicID)
-	return affectedOrNotFound(result, err)
+	return s.updateOrNotFound(ctx, result, err, "SELECT 1 FROM aliyun_zones WHERE public_id=?", publicID)
 }
 
 func catalogStatus(value string) string {
